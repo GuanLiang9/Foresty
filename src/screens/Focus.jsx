@@ -101,13 +101,14 @@ function Done({ r, breakMin, onBreak, onClose }) {
           ? <p className="anim-rise soulmate-text mt-2 text-[12px] font-semibold uppercase tracking-[.3em]">Soulmate blessing{r.golden ? ' · golden bloom' : ''}</p>
           : <p className={`anim-rise mt-2 text-[11px] font-semibold uppercase tracking-[.3em] ${r.golden ? 'shimmer' : 'text-emerald-300'}`}>{r.golden ? 'Golden bloom · coins doubled' : 'Fully grown'}</p>}
         <h2 className="anim-rise mt-2 text-[40px] font-semibold leading-none tracking-tighter" style={{ animationDelay: '.08s' }}>{dur(r.minutes)} <span className="text-white/40">focused</span></h2>
+        {r.preview && <p className="anim-rise mt-3 rounded-full border border-pink-300/30 px-3 py-1 text-[11px] text-pink-200/80">Preview only · nothing was added to your grove</p>}
         <p className="anim-rise mt-2 text-sm text-white/50" style={{ animationDelay: '.14s' }}>{r.blessed ? 'Bobo and Jobo grew together today. The grove is blessed.' : n > 1 ? `${n} plants joined your grove.` : `${an(sp.name)} joined your grove.`}</p>
         <div className="mt-6 w-full space-y-2">
           <Line delay={0.25} icon={<Coin size={20} />}><b className="tnum">+{coins}</b> coins{r.boosted && <span className="text-amber-300"> · 2× boost used</span>}</Line>
           {p && <Line delay={0.27} icon={<Timer size={20} className="text-cyan-300" />}>Round <b>{p.round}</b> done · {longB ? 'long break earned' : 'short break next'}</Line>}
           {r.blessed > 0 && <Line delay={0.26} icon={<HeartHandshake size={20} className="text-pink-300" />}><span className="soulmate-text font-semibold">Blessing {r.blessed > 1 ? `×${r.blessed}` : `#${r.blessings}`}</span> · <b>+{r.blessed * BLESSING_REWARD}</b> · {r.blessings} in all</Line>}
           {r.firstBloom && <Line delay={0.28} icon={<Sun size={20} className="text-amber-200" />}>First bloom of the day · <b>+{FIRST_BLOOM}</b> bonus</Line>}
-          {wish && <Line delay={0.6} icon={<Target size={20} className="text-rose-300" />}>{coinsNow >= wish.price ? <><b>{wish.name}</b> is ready to unlock</> : <><b className="tnum">{wish.price - coinsNow}</b> coins to {wish.name}</>}</Line>}
+          {wish && !r.preview && <Line delay={0.6} icon={<Target size={20} className="text-rose-300" />}>{coinsNow >= wish.price ? <><b>{wish.name}</b> is ready to unlock</> : <><b className="tnum">{wish.price - coinsNow}</b> coins to {wish.name}</>}</Line>}
           {r.boostEarned && <Line delay={0.3} icon={<Zap size={20} className="text-amber-300" fill="currentColor" />}>Daily goal reached · <b>2× boost</b> for your next session</Line>}
           {r.streakUp && <Line delay={0.35} icon={<Flame size={20} className="text-orange-400" />}><b>{r.streak}-day streak</b> — keep it alive tomorrow</Line>}
           {r.levelUp && <Line delay={0.45} icon={<ArrowUp size={20} className="text-cyan-300" />}>Level {r.level.level} · <b>{r.level.title}</b></Line>}
@@ -285,6 +286,13 @@ export default function Focus({ onSettings, go }) {
     setResult(r);
     setNote('');
   };
+  // `?demo=blessing` opens the Soulmate blessing screen as a preview. Nothing is saved: no coins, trees or sessions.
+  useEffect(() => {
+    if (new URLSearchParams(location.search).get('demo') !== 'blessing') return;
+    const t = Date.now(), x = { id: t, start: t - 72e5, end: t, secs: 7200, p: 1, species: JOBO, tag: 'work', note: '', ok: true, golden: false, coins: BLESSING_REWARD, deep: true, mode: 'timer' };
+    const id = setTimeout(() => show({ session: x, sessions: [x], minutes: 120, coins: BLESSING_REWARD, unlocked: [], blessed: 1, blessings: 1, preview: true }), 400);
+    return () => clearTimeout(id);
+  }, []);
   const end = (ok, at, reason) => { const r = finishSession(ok, at, reason); if (r) show({ ...r, reason }); };
   const endFree = (at, reason) => {
     const r = stopFree(at, reason);
