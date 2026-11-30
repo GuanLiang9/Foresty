@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Flame, Settings2, Volume2, ShieldCheck, Coffee, Share2, Trophy, CloudRain, Wind, Waves, MoonStar, AudioWaveform, Droplets, Bell, Plus, Minus, ChevronRight, ArrowUp, Pause, Play, Zap, Lock, X, Sun, Target, Timer, RotateCcw, SkipForward } from 'lucide-react';
+import { Flame, Settings2, Volume2, ShieldCheck, Coffee, Share2, Trophy, CloudRain, Wind, Waves, MoonStar, AudioWaveform, Droplets, Bell, Plus, Minus, ChevronRight, ArrowUp, Pause, Play, Zap, Lock, X, Sun, Target, Timer, RotateCcw, SkipForward, Heart, HeartHandshake } from 'lucide-react';
 import Plant from '../components/Plant';
 import { Sheet, Coin, Toggle, Stepper, toast } from '../components/ui';
 import { useSmooth, useGrowIn, useCount } from '../lib/hooks';
 import * as audio from '../lib/audio';
 import { cl, mmss, dur, tier, notify } from '../lib/util';
 import { SP, SOUNDS, PHRASES, FIRST_BLOOM } from '../data';
+import { BOBO, JOBO, BLESSING_REWARD } from '../lib/blessing';
 import { useStore, getState, setSetting, startSession, cancelSession, finishSession, stopFree, confirmHarvest, heartbeat, markAway, clearCheckin, select, addTag, removeTag, isCustomTag, buySound, togglePause, settlePause, isPaused, pausedTotal, pauseLeft, elapsedOf, streakOf, todayMinutes, haptic, sfx, SPEED, GRACE, MAX_SW, MIN_SW, isTimed, pomoSpecies, startBreak, toggleBreakPause, endBreak, resetPomo, breakLeft, breakMs } from '../store';
 
 const SAVER_MS = 15000;
@@ -54,6 +55,28 @@ function Burst() {
   });
 }
 
+// Soulmate blessing: Bobo and Jobo side by side, joined by a beating heart, with hearts bursting and floating up.
+const SOUL = ['#f9a8d4', '#f472b6', '#93c5fd', '#60a5fa', '#fde68a'];
+function Blessing({ g }) {
+  return (
+    <div className="relative h-60 w-72 short:h-44 short:w-56">
+      <div className="bless-halo absolute -inset-10 rounded-full" />
+      <div className="absolute inset-0 flex items-center justify-center"><div className="pulse-ring h-56 w-56 rounded-full border border-pink-300/50 short:h-40 short:w-40" /></div>
+      <div className="absolute inset-0 flex items-center justify-center"><div className="pulse-ring h-56 w-56 rounded-full border border-sky-300/50 short:h-40 short:w-40" style={{ animationDelay: '1.2s' }} /></div>
+      {[...Array(26)].map((_, i) => {
+        const a = (i / 26) * Math.PI * 2, d = 120 + ((i * 47) % 100);
+        return <Heart key={i} size={10 + (i % 3) * 4} fill="currentColor" className="anim-burst absolute left-1/2 top-1/2" style={{ color: SOUL[i % SOUL.length], '--bx': `${Math.cos(a) * d}px`, '--by': `${Math.sin(a) * d - 40}px`, '--br': `${(i % 2 ? 1 : -1) * (90 + i * 10)}deg`, animationDelay: `${0.5 + (i % 6) * 0.05}s` }} />;
+      })}
+      {[...Array(12)].map((_, i) => <Heart key={`f${i}`} size={8 + (i % 4) * 3} fill="currentColor" className="bless-float absolute bottom-6" style={{ left: `${6 + ((i * 37) % 88)}%`, color: SOUL[i % 4], animationDelay: `${1 + i * 0.35}s`, animationDuration: `${3.4 + (i % 3) * 0.6}s` }} />)}
+      <div className="relative flex h-full items-end justify-center">
+        <Plant species={BOBO} g={g} className="bless-lean-l h-full w-1/2" />
+        <Plant species={JOBO} g={g} className="bless-lean-r h-full w-1/2" />
+      </div>
+      <Heart size={30} fill="currentColor" className="bless-beat absolute left-1/2 top-[30%] -ml-[15px] text-pink-300" />
+    </div>
+  );
+}
+
 const Line = ({ icon, children, delay }) => (
   <div className="glass anim-rise flex items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm" style={{ animationDelay: `${delay}s` }}>{icon}<span className="flex-1">{children}</span></div>
 );
@@ -67,19 +90,22 @@ function Done({ r, breakMin, onBreak, onClose }) {
   return (
     <div className="anim-fade fixed inset-0 z-40 overflow-y-auto bg-ink/95 backdrop-blur-2xl">
       <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center px-7 py-10 text-center">
-        <div className="relative h-60 w-52 short:h-44 short:w-40">
+        {r.blessed ? <Blessing g={g} /> : <div className="relative h-60 w-52 short:h-44 short:w-40">
           <div className="absolute inset-0 flex items-center justify-center"><div className="pulse-ring h-48 w-48 rounded-full border border-emerald-300/40 short:h-36 short:w-36" /></div>
           <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(closest-side, ${r.golden ? 'rgba(251,191,36,.35)' : 'rgba(52,211,153,.3)'}, transparent)` }} />
           <Burst />
           {r.sessions.slice(1, 3).map((y, i) => <Plant key={y.id} species={y.species} g={g} golden={y.golden} className="absolute bottom-0 h-3/5 w-3/5 opacity-90" style={i ? { right: '-22%' } : { left: '-22%' }} />)}
           <Plant species={x.species} g={g} golden={x.golden} className="relative h-full w-full" />
-        </div>
-        <p className={`anim-rise mt-2 text-[11px] font-semibold uppercase tracking-[.3em] ${r.golden ? 'shimmer' : 'text-emerald-300'}`}>{r.golden ? 'Golden bloom · coins doubled' : 'Fully grown'}</p>
+        </div>}
+        {r.blessed
+          ? <p className="anim-rise soulmate-text mt-2 text-[12px] font-semibold uppercase tracking-[.3em]">Soulmate blessing{r.golden ? ' · golden bloom' : ''}</p>
+          : <p className={`anim-rise mt-2 text-[11px] font-semibold uppercase tracking-[.3em] ${r.golden ? 'shimmer' : 'text-emerald-300'}`}>{r.golden ? 'Golden bloom · coins doubled' : 'Fully grown'}</p>}
         <h2 className="anim-rise mt-2 text-[40px] font-semibold leading-none tracking-tighter" style={{ animationDelay: '.08s' }}>{dur(r.minutes)} <span className="text-white/40">focused</span></h2>
-        <p className="anim-rise mt-2 text-sm text-white/50" style={{ animationDelay: '.14s' }}>{n > 1 ? `${n} plants joined your grove.` : `${an(sp.name)} joined your grove.`}</p>
+        <p className="anim-rise mt-2 text-sm text-white/50" style={{ animationDelay: '.14s' }}>{r.blessed ? 'Bobo and Jobo grew together today. The grove is blessed.' : n > 1 ? `${n} plants joined your grove.` : `${an(sp.name)} joined your grove.`}</p>
         <div className="mt-6 w-full space-y-2">
           <Line delay={0.25} icon={<Coin size={20} />}><b className="tnum">+{coins}</b> coins{r.boosted && <span className="text-amber-300"> · 2× boost used</span>}</Line>
           {p && <Line delay={0.27} icon={<Timer size={20} className="text-cyan-300" />}>Round <b>{p.round}</b> done · {longB ? 'long break earned' : 'short break next'}</Line>}
+          {r.blessed > 0 && <Line delay={0.26} icon={<HeartHandshake size={20} className="text-pink-300" />}><span className="soulmate-text font-semibold">Blessing {r.blessed > 1 ? `×${r.blessed}` : `#${r.blessings}`}</span> · <b>+{r.blessed * BLESSING_REWARD}</b> · {r.blessings} in all</Line>}
           {r.firstBloom && <Line delay={0.28} icon={<Sun size={20} className="text-amber-200" />}>First bloom of the day · <b>+{FIRST_BLOOM}</b> bonus</Line>}
           {wish && <Line delay={0.6} icon={<Target size={20} className="text-rose-300" />}>{coinsNow >= wish.price ? <><b>{wish.name}</b> is ready to unlock</> : <><b className="tnum">{wish.price - coinsNow}</b> coins to {wish.name}</>}</Line>}
           {r.boostEarned && <Line delay={0.3} icon={<Zap size={20} className="text-amber-300" fill="currentColor" />}>Daily goal reached · <b>2× boost</b> for your next session</Line>}
@@ -253,9 +279,9 @@ export default function Focus({ onSettings, go }) {
 
   const show = (r) => {
     const ok = r.session.ok;
-    sfx(ok ? 'done' : 'fail');
-    haptic(ok ? [30, 60, 30, 60, 90] : 250);
-    if (document.hidden) notify(ok ? 'Your plant is fully grown' : 'Your plant withered', ok ? `+${r.coins} coins. Come and see it.` : 'Come back and plant again.');
+    sfx(r.blessed ? 'bless' : ok ? 'done' : 'fail');
+    haptic(r.blessed ? [40, 50, 40, 50, 40, 120, 160] : ok ? [30, 60, 30, 60, 90] : 250);
+    if (document.hidden) notify(r.blessed ? 'Bobo and Jobo are blessed' : ok ? 'Your plant is fully grown' : 'Your plant withered', ok ? `+${r.coins} coins. Come and see it.` : 'Come back and plant again.');
     setResult(r);
     setNote('');
   };

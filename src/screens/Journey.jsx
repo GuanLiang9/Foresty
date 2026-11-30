@@ -52,6 +52,7 @@ export default function Journey() {
           <div><b className="tnum">{L.trees}</b> <span className="text-white/45">plants</span></div>
           <div><b className="tnum">{dur(L.minutes)}</b> <span className="text-white/45">focused</span></div>
           <div><b className="tnum">{L.golden}</b> <span className="text-white/45">golden</span></div>
+          {L.blessings > 0 && <div><b className="tnum soulmate-text">{L.blessings}</b> <span className="text-white/45">blessed</span></div>}
         </div>
       </div>
 

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Trash2, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2, Sparkles, HeartHandshake } from 'lucide-react';
 import Plant from '../components/Plant';
 import { SP } from '../data';
 import { dur } from '../lib/util';
 import { Island, Bars, buckets, clock } from '../components/Island';
 import { useStore, periodRange, deleteSession } from '../store';
+import { totalBlessings, BOBO, JOBO } from '../lib/blessing';
 
 const KINDS = ['day', 'week', 'month', 'year'];
 function Donut({ parts, total }) {
@@ -30,6 +31,7 @@ export default function Grove({ go }) {
   const ok = list.filter((x) => x.ok), minutes = ok.reduce((n, x) => n + x.secs, 0) / 60, dead = list.length - ok.length;
   const tagOf = (id) => s.tags.find((t) => t.id === id) || { id, name: 'Other', color: '#94a3b8' };
   const parts = Object.values(ok.reduce((m, x) => { const t = tagOf(x.tag); (m[t.id] ??= { ...t, m: 0 }).m += x.secs / 60; return m; }, {})).sort((p, q) => q.m - p.m);
+  const blessed = useMemo(() => totalBlessings(list), [list]);
   const picked = list.find((x) => x.id === sel);
   const pick = (x) => { setSel(x.id === sel ? null : x.id); setConfirm(false); };
   const shift = (d) => { setOff((o) => Math.min(0, o + d)); setSel(null); };
@@ -70,6 +72,20 @@ export default function Grove({ go }) {
         </div>
       ) : (
         <p className="-mt-2 text-center text-xs text-white/35">{list.length > 81 ? `Showing the latest 81 of ${list.length} · ` : ''}Tap a plant for its story</p>
+      )}
+
+      {blessed > 0 && (
+        <div className="glass soulmate-tile anim-rise mt-5 flex items-center gap-3 rounded-3xl p-3 pr-4" style={{ animationDelay: '.08s' }}>
+          <div className="relative flex h-14 w-16 shrink-0 items-end justify-center">
+            <Plant species={BOBO} sway={false} lite className="-mr-2 h-14 w-9" />
+            <Plant species={JOBO} sway={false} lite className="-ml-2 h-14 w-9" />
+            <HeartHandshake size={14} className="absolute left-1/2 top-0 -ml-[7px] text-pink-300" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="soulmate-text text-sm font-semibold">{kind === 'day' ? 'A blessed day' : `${blessed} soulmate blessing${blessed > 1 ? 's' : ''}`}</div>
+            <div className="mt-0.5 text-xs text-white/50">{kind === 'day' ? `Bobo and Jobo grew together${blessed > 1 ? ` ${blessed} times` : ''}.` : 'Days Bobo and Jobo grew together.'}</div>
+          </div>
+        </div>
       )}
 
       {list.length > 0 && (
