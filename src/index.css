@@ -81,6 +81,14 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @keyframes orbit { to { transform: rotate(360deg); } }
 .orbit { animation: orbit 14s linear infinite; }
 .soulmate-text { background: linear-gradient(90deg, #f9a8d4, #fde68a, #93c5fd, #f9a8d4) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shimmer 4s linear infinite; }
+.bless-halo { background: radial-gradient(closest-side, rgba(244,114,182,.38), rgba(96,165,250,.22) 55%, transparent); animation: bless-halo 3.2s ease-in-out infinite; }
+@keyframes bless-halo { 0%, 100% { transform: scale(.92); opacity: .75; } 50% { transform: scale(1.06); opacity: 1; } }
+.bless-beat { filter: drop-shadow(0 0 10px rgba(244,114,182,.9)); animation: bless-beat 1.1s ease-in-out .9s infinite both; }
+@keyframes bless-beat { 0% { transform: scale(0); } 14% { transform: scale(1.25); } 28% { transform: scale(1); } 42% { transform: scale(1.18); } 70%, 100% { transform: scale(1); } }
+.bless-float { opacity: 0; animation: bless-float 3.6s ease-out infinite; }
+@keyframes bless-float { 0% { transform: translateY(0) scale(.4); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-190px) translateX(14px) scale(1); opacity: 0; } }
+.bless-lean-l { transform-origin: 50% 100%; transform: rotate(5deg) translateX(10%); }
+.bless-lean-r { transform-origin: 50% 100%; transform: rotate(-5deg) translateX(-10%); }
 .soulmate-tile { box-shadow: 0 0 0 1px rgba(249,168,212,.35), 0 0 22px -6px rgba(147,197,253,.6); }
 
 /* ambience */

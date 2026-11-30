@@ -3,6 +3,7 @@ import { SP, BUYABLE, TAGS, TAG_COLORS, ACHIEVEMENTS, QUESTS, LEVELS, SOUNDS, FR
 import { dayKey, mulberry } from './lib/util';
 import * as audio from './lib/audio';
 import { skey, MAX_TOMBS } from './lib/merge';
+import { blessingsOn, totalBlessings, BLESSING_REWARD } from './lib/blessing';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -134,6 +135,7 @@ export function lifetime(s) {
     grown: [...new Set(ok.map((x) => x.species))],
     buyable: BUYABLE.filter((x) => s.owned.includes(x.id)).length,
     golden: ok.filter((x) => x.golden).length,
+    blessings: totalBlessings(ok),
     maxDay: Math.max(0, ...Object.values(byDay)),
     early: ok.some((x) => { const h = new Date(x.start).getHours(); return h >= 4 && h < 7; }),
     night: ok.some((x) => { const h = new Date(x.end).getHours(); return h >= 22 || h < 4; }),
@@ -255,13 +257,16 @@ function reward(s, drafts, totalMin, at) {
   if (boosted) coins *= 2;
   const firstBloom = !s.sessions.some((x) => x.ok && dayKey(x.end) === dayKey(at));
   if (firstBloom) coins += FIRST_BLOOM;
+  // Bobo + Jobo grown on the same day: one blessing for each new matched pair, every time it happens.
+  const bk = dayKey(at), blessed = blessingsOn([...s.sessions, ...sessions], bk) - blessingsOn(s.sessions, bk);
+  if (blessed > 0) coins += blessed * BLESSING_REWARD;
   sessions[0].coins = coins;
   let next = { ...s, sessions: [...s.sessions, ...sessions], coins: s.coins + coins, boosts: s.boosts - (boosted ? 1 : 0) }, unlocked;
   const today = dayKey(), boostEarned = before.today < s.settings.goal && todayMinutes(next) >= s.settings.goal && s.boostDay !== today;
   if (boostEarned) next = { ...next, boosts: next.boosts + 1, boostDay: today };
   [next, unlocked] = award(next, at);
   const streak = streakOf(next), level = levelInfo(xpOf(next));
-  return [next, { sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level }];
+  return [next, { sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level, blessed: Math.max(0, blessed), blessings: totalBlessings(next.sessions) }];
 }
 
 export function startSession(note = '') {
