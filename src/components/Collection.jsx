@@ -22,7 +22,7 @@ export default function Collection({ open, onClose, s }) {
 
       <div className="mt-5 grid grid-cols-3 gap-2">
         {SPECIES.map((sp) => {
-          const own = s.owned.includes(sp.id), e = evolutionOf(growth[sp.id] || 0), src = !own && sp.exclusive && sourceOf(sp.id);
+          const own = s.owned.includes(sp.id), e = evolutionOf(growth[sp.id] || 0), src = !own && (sp.exclusive || sp.season) && sourceOf(sp.id);
           return (
             <div key={sp.id} data-species={sp.id} data-owned={own ? 1 : 0} className={`relative flex flex-col items-center rounded-2xl border px-1.5 pb-2.5 pt-2 text-center ${own ? 'border-white/10 bg-white/[.04]' : 'border-white/5 bg-black/20'}`}>
               {own
@@ -31,7 +31,7 @@ export default function Collection({ open, onClose, s }) {
               {!own && <Lock size={12} className="absolute right-2 top-2 text-white/25" />}
               <div className={`mt-1 w-full truncate text-[12px] font-medium ${own ? '' : 'text-white/35'}`}>{own ? sp.name : sp.exclusive ? '???' : sp.name}</div>
               <div className={`text-[10px] ${own ? RARITY[sp.rarity] : 'text-white/25'}`}>
-                {own ? (e.stage ? e.name : sp.rarity) : sp.exclusive ? (src ? src.name : 'Exclusive') : <span className="inline-flex items-center gap-0.5"><Coin size={9} />{sp.price}</span>}
+                {own ? (e.stage ? e.name : sp.rarity) : src ? src.name : sp.exclusive ? 'Exclusive' : <span className="inline-flex items-center gap-0.5"><Coin size={9} />{sp.price}</span>}
               </div>
             </div>
           );

@@ -1,3 +1,5 @@
+import { SEASONAL_SPECIES, SEED_SPECIES, seasonDates } from './seasonal.js';
+
 export const APP = 'Evergrove';
 
 // Palette slots: a = light, b = mid, c = deep, t = trunk/stem, x = accent
@@ -42,11 +44,15 @@ export const SPECIES = [
   { id: 'mandarin', min: 50, name: 'Lucky Mandarin', kind: 'round', dots: true, glow: '#fb923c', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#86efac', '#22c55e', '#166534', '#57382b', '#fb923c'), blurb: 'Huat ah! Good fortune for the new year.' },
   { id: 'moonpetal', min: 40, name: 'Moonpetal', kind: 'round', dots: true, fall: '#e9d5ff', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#f3e8ff', '#d8b4fe', '#a855f7', '#4c3a5e', '#fdf4ff'), blurb: 'For a week where you did everything you set out to.' },
   { id: 'cupid', min: 45, name: "Cupid's Heart", kind: 'heart', fall: '#fda4af', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#fecdd3', '#fb7185', '#e11d48', '#4a2c2a', '#fff1f2'), blurb: 'Only blooms around Valentine’s Day.' },
+  // Seasonal plants (sold only in season) and seed-only plants live in seasonal.js.
+  ...SEASONAL_SPECIES,
+  ...SEED_SPECIES,
 ];
-export const BUYABLE = SPECIES.filter((s) => !s.exclusive);
+// Always in the Nursery. Seasonal plants are sold too, but only in their season, so they are not counted here.
+export const BUYABLE = SPECIES.filter((s) => !s.exclusive && !s.season);
 export const SP = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 
-export const RARITY = { Common: 'text-white/50', Rare: 'text-cyan-300', Epic: 'text-violet-300', Legendary: 'text-amber-300', Exclusive: 'text-rose-300', Soulmate: 'soulmate-text' };
+export const RARITY = { Common: 'text-white/50', Rare: 'text-cyan-300', Epic: 'text-violet-300', Legendary: 'text-amber-300', Exclusive: 'text-rose-300', Seasonal: 'text-sky-200', Soulmate: 'soulmate-text' };
 
 export const TAGS = [
   { id: 'work', name: 'Work', color: '#34d399' },
@@ -86,6 +92,8 @@ const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 export const eventDates = (E) => `${E.from[1]} ${MON[E.from[0] - 1]} – ${E.to[1]} ${MON[E.to[0] - 1]}`;
 // Where an exclusive species comes from, for the Nursery.
 export function sourceOf(id) {
+  if (SP[id]?.seedOnly) return { name: 'Surprise seeds', when: 'any session', how: 'Found only inside legendary surprise seeds', about: 'Finish focus sessions of 10+ minutes for a chance at a seed.' };
+  if (SP[id]?.season) return { name: `${SP[id].season[0].toUpperCase()}${SP[id].season.slice(1)} only`, when: seasonDates(SP[id].season), how: 'Sold in the Nursery during its season, then yours forever', about: '' };
   const E = EVENTS.find((x) => x.reward === id);
   if (E) return { name: E.name, when: eventDates(E), how: `Grow ${E.goal} plants during the event`, about: E.about };
   if (id === WEEKLY_PLANT) return { name: 'Weekly challenges', when: 'any week', how: 'Finish all three weekly challenges in one week', about: 'Three new challenges every Monday.' };
@@ -111,7 +119,7 @@ export const WEEKLY_PLANT = 'moonpetal';
 
 // Paid on the first plant grown each day.
 export const FIRST_BLOOM = 15;
-export const PINK = ['tulip', 'sakura', 'roses', 'fairy', 'quartz', 'bobo', 'blossom', 'rose', 'petal', 'noel', 'cupid'];
+export const PINK = ['tulip', 'sakura', 'roses', 'fairy', 'quartz', 'bobo', 'blossom', 'rose', 'petal', 'noel', 'cupid', 'hanami'];
 export const FESTIVE = ['cane', 'poinsettia', 'yule'];
 export const DUPLICATE_REWARD = 300;
 
