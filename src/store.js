@@ -8,6 +8,7 @@ import { evolvedBy } from './lib/evolution';
 import { weeklyOf } from './lib/weekly';
 import { inSeason } from './seasonal';
 import { SEED_MIN_MIN, SEED_COINS, seedId, validSeed } from './lib/seeds';
+import { DC, hasDecor, clampItem, newDecorId, mergeGarden } from './lib/garden';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -49,6 +50,8 @@ const defaults = () => ({
   seeds: [], // surprise seeds waiting to be planted (lib/seeds.js)
   seedsUsed: [], // ids of seeds already planted, so cloud sync does not bring them back
   seedQueue: [], // finished sessions still waiting for their seed roll (this device only)
+  garden: {}, // decorated grove: positions of plants and decorations (lib/garden.js)
+  ownedDecor: [], // decorations bought with coins
 });
 
 function load() {
@@ -68,6 +71,8 @@ function load() {
       if (!s.pomo || !['work', 'short', 'long'].includes(s.pomo.phase)) s.pomo = POMO_IDLE;
       for (const k of ['seeds', 'seedsUsed', 'seedQueue']) if (!Array.isArray(s[k])) s[k] = [];
       s.seeds = s.seeds.filter((x) => validSeed(x, SP));
+      s.garden = mergeGarden(s.garden, {}, SP);
+      s.ownedDecor = Array.isArray(s.ownedDecor) ? s.ownedDecor.filter((id) => DC[id]) : [];
       return s;
     }
   } catch {}
@@ -542,6 +547,8 @@ export function importData(text) {
     frozen: obj(raw.frozen),
     onboarded: true,
     prefsAt: Date.now(),
+    garden: mergeGarden(raw.garden, {}, SP),
+    ownedDecor: Array.isArray(raw.ownedDecor) ? raw.ownedDecor.filter((id) => DC[id]) : [],
   });
 }
 
@@ -552,4 +559,28 @@ export const startFresh = () => commit({ ...defaults(), onboarded: true });
 export function resetAll() {
   commit({ ...defaults(), onboarded: true });
   wipeHooks.forEach((f) => f());
+}
+
+/* ---------- grove decorating (lib/garden.js) ---------- */
+
+// Every change stamps the item with a time later than its last one, so the newest edit wins across devices.
+const stamp = (id) => Math.max(Date.now(), (state.garden[id]?.at || 0) + 1);
+const putItem = (id, it) => commit({ ...state, garden: { ...state.garden, [id]: { ...it, at: stamp(id) } } });
+
+// Places one of your plants (once per species) or a decoration you have. Returns the new item's id.
+export function placeItem(k, ref, u, v, metrics) {
+  if (k === 'p' && !state.owned.includes(ref)) return null;
+  if (k === 'd' && !hasDecor(ref, state.ownedDecor, metrics)) return null;
+  const id = k === 'p' ? `p:${ref}` : newDecorId(ref);
+  putItem(id, { k, ref, ...clampItem(k, ref, u, v) });
+  return id;
+}
+export const moveItem = (id, k, ref, u, v) => putItem(id, { k, ref, ...clampItem(k, ref, u, v) });
+export const removeItem = (id) => putItem(id, { gone: true });
+
+export function buyDecor(id) {
+  const d = DC[id];
+  if (!d || d.earn || !d.price || state.ownedDecor.includes(id) || state.coins < d.price) return false;
+  commit({ ...state, coins: state.coins - d.price, ownedDecor: [...state.ownedDecor, id] });
+  return true;
 }

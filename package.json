@@ -12,7 +12,8 @@
     "test": "node --test tests/*.test.mjs",
     "test:e2e": "node tests/e2e-sync.mjs",
     "test:e2e:couple": "node tests/e2e-couple.mjs",
-    "bench": "node tests/bench.mjs"
+    "bench": "node tests/bench.mjs",
+    "test:e2e:garden": "node tests/e2e-garden.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.0",

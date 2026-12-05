@@ -165,6 +165,14 @@ Plants keep growing after they join the grove. Nothing about planting changes: y
 - The **Collection** card in Journey opens a book of every plant: owned ones at their evolution stage, the rest as locked silhouettes with their price or where to earn them, plus your weekly badges.
 - Pool, rewards and the weekly plant are in `src/data.js` (`WEEKLY`, `WEEKLY_PLANT`); the rules are in `src/lib/weekly.js`.
 
+## Decorating your grove, and weather
+
+- **Grove > Garden** is one lasting island with your plants (one of each species) and decorations. Plants you have grown but never placed get a default spot, most grown first, so an existing grove looks full straight away.
+- Tap **Decorate** for Edit mode: drag anything to move it (touch or mouse), tap to select and **Remove**, add decorations or plants from the tray, then **Done**. Normal viewing has no handles or outlines.
+- Decorations: stepping stones and path tiles are free (new path tiles line up after the last one); fence, bench, lantern and lily pond are bought with coins; flower bed (10 plants), rose arch (a Flourishing plant) and fairy ring (7-day streak) are earned. All are listed in the Collection book.
+- Positions are synced in `garden` (per item, the latest change wins; removals are kept so another device cannot undo them) and bought decorations in `ownedDecor` (union). Rules in `src/lib/garden.js`, tests in `tests/garden.test.mjs`, browser test `npm run test:e2e:garden` (`SHOTS=dir` saves screenshots).
+- Weather follows your local clock and the season (`src/lib/weather.js`): dawn, day, dusk and night skies, and now and then gentle rain or fog, the same on every device. It is drawn behind and around the plants so their colours never change. Tap the weather chip to turn it off. Preview any mix with `?weather=rain|fog|clear&time=dawn|day|dusk|night`.
+
 ## Events and exclusive plants
 
 Exclusive plants cannot be bought. Each event repeats every year (dates inclusive); the Nursery shows where each one comes from.

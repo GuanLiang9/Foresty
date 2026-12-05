@@ -4,11 +4,13 @@ import Plant from '../components/Plant';
 import { SP } from '../data';
 import { dur } from '../lib/util';
 import { Island, Bars, buckets, clock } from '../components/Island';
-import { useStore, periodRange, deleteSession } from '../store';
+import { useStore, periodRange, deleteSession, bestStreak, setSetting } from '../store';
 import { totalBlessings, BOBO, JOBO } from '../lib/blessing';
 import { growthBySpecies, evolutionOf, stageFor, STAGES } from '../lib/evolution';
+import Garden from '../components/Garden';
+import { useWeather, WeatherSky, WeatherFx, WeatherChip } from '../components/Weather';
 
-const KINDS = ['day', 'week', 'month', 'year'];
+const KINDS = ['garden', 'day', 'week', 'month', 'year'];
 function Donut({ parts, total }) {
   const C = 2 * Math.PI * 40;
   let acc = 0;
@@ -42,7 +44,7 @@ function Stage({ e }) {
 export default function Grove({ go }) {
   const s = useStore();
   const [kind, setKind] = useState('day'), [off, setOff] = useState(0), [sel, setSel] = useState(null), [confirm, setConfirm] = useState(false);
-  const { a, b, label } = useMemo(() => periodRange(kind, off), [kind, off]);
+  const { a, b, label } = useMemo(() => periodRange(kind === 'garden' ? 'day' : kind, off), [kind, off]);
   const list = useMemo(() => s.sessions.filter((x) => x.end >= a && x.end < b), [s.sessions, a, b]);
   const ok = list.filter((x) => x.ok), minutes = ok.reduce((n, x) => n + x.secs, 0) / 60, dead = list.length - ok.length;
   const tagOf = (id) => s.tags.find((t) => t.id === id) || { id, name: 'Other', color: '#94a3b8' };
@@ -54,16 +56,25 @@ export default function Grove({ go }) {
   const picked = list.find((x) => x.id === sel);
   const pick = (x) => { setSel(x.id === sel ? null : x.id); setConfirm(false); };
   const shift = (d) => { setOff((o) => Math.min(0, o + d)); setSel(null); };
+  const w = useWeather(), wx = s.settings.weather !== false;
+  const fx = wx ? { back: <WeatherSky w={w} />, front: <WeatherFx w={w} /> } : null;
+  const metrics = useMemo(() => ({ grown: s.sessions.filter((x) => x.ok).length, stage: Math.max(0, ...Object.values(stages)), streak: bestStreak(s) }), [s.sessions, s.frozen, stages]);
+  const chip = <WeatherChip w={w} on={wx} onToggle={() => setSetting('weather', !wx)} />;
 
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-5 pb-32 pt-[calc(env(safe-area-inset-top)+14px)]">
       <h1 className="anim-rise text-[34px] font-semibold leading-none tracking-tighter">Your grove</h1>
 
-      <div className="glass anim-rise relative mt-5 grid grid-cols-4 rounded-full p-1 text-sm font-medium" style={{ animationDelay: '.05s' }}>
-        <span className="absolute inset-y-1 left-1 w-[calc(25%-2px)] rounded-full bg-white/[.12] transition-transform duration-500" style={{ transform: `translateX(${KINDS.indexOf(kind) * 100}%)`, transitionTimingFunction: 'cubic-bezier(.3,1.4,.5,1)' }} />
+      <div className="glass anim-rise relative mt-5 grid grid-cols-5 rounded-full p-1 text-sm font-medium" style={{ animationDelay: '.05s' }}>
+        <span className="absolute inset-y-1 left-1 w-[calc(20%-1.6px)] rounded-full bg-white/[.12] transition-transform duration-500" style={{ transform: `translateX(${KINDS.indexOf(kind) * 100}%)`, transitionTimingFunction: 'cubic-bezier(.3,1.4,.5,1)' }} />
         {KINDS.map((k) => <button key={k} onClick={() => { setKind(k); setOff(0); setSel(null); }} className={`relative z-10 py-1.5 capitalize transition-colors ${k === kind ? 'text-white' : 'text-white/45'}`}>{k}</button>)}
       </div>
 
+      {kind === 'garden' ? (
+        <div key="garden" className="anim-fade mt-4">
+          <Garden s={s} growth={growth} stages={stages} metrics={metrics} night={wx && w.phase === 'night'} fx={fx} chip={chip} />
+        </div>
+      ) : <>
       <div className="relative z-10 mt-4 flex items-center justify-between">
         <button aria-label="Previous" onClick={() => shift(-1)} className="press flex h-9 w-9 items-center justify-center rounded-full bg-white/5"><ChevronLeft size={18} /></button>
         <span className="text-sm font-medium text-white/70">{label}</span>
@@ -71,7 +82,7 @@ export default function Grove({ go }) {
       </div>
 
       <div key={`${kind}${off}`} className="anim-fade -mt-6">
-        <Island list={list} seed={a / 1000} sel={sel} onPick={pick} stages={stages} />
+        <div className="relative isolate">{fx?.back}<Island list={list} seed={a / 1000} sel={sel} onPick={pick} stages={stages} />{fx?.front}</div>
       </div>
 
       {picked ? (
@@ -158,6 +169,7 @@ export default function Grove({ go }) {
           </div>
         </>
       )}
+      </>}
     </div>
   );
 }

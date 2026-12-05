@@ -148,3 +148,12 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 /* plant evolution */
 @keyframes rays-spin { to { transform: rotate(360deg); } }
 .rays-spin { animation: rays-spin 60s linear infinite; }
+
+/* grove weather (components/Weather.jsx): slow, faint, and paused with everything else in the screensaver */
+@keyframes wx-rain { from { transform: translateY(-30px); opacity: 0; } 15% { opacity: 1; } to { transform: translateY(400px); opacity: 0; } }
+.wx-rain { animation: wx-rain var(--t, 1.4s) linear infinite; }
+@keyframes wx-fog { 0%, 100% { transform: translateX(-6%); } 50% { transform: translateX(6%); } }
+.wx-fog { animation: wx-fog var(--t, 40s) ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .wx-rain { display: none; } }
+/* decorating: items being edited take touches instead of scrolling the page */
+.garden-edit .garden-item { touch-action: none; cursor: grab; }
