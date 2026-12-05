@@ -69,6 +69,41 @@ const statements = (sql) => [
     primary key (user_id, friend_id)
   )`,
   sql`create index if not exists friendships_friend_idx on friendships (friend_id, status)`,
+  // Couples: two players who share one joint grove. A user is in at most one couple (user_id is the key).
+  // paired_at is null while the invite code waits for the partner. Deleting the couple (unpairing) removes everything shared.
+  sql`create table if not exists couples (
+    id bigint generated always as identity primary key,
+    code text not null unique,
+    created_by text not null references profiles(user_id) on delete cascade,
+    created_at timestamptz not null default now(),
+    paired_at timestamptz
+  )`,
+  sql`create table if not exists couple_members (
+    user_id text primary key references profiles(user_id) on delete cascade,
+    couple_id bigint not null references couples(id) on delete cascade,
+    joined_at timestamptz not null default now()
+  )`,
+  sql`create index if not exists couple_members_couple_idx on couple_members (couple_id)`,
+  sql`create table if not exists couple_gifts (
+    id bigint generated always as identity primary key,
+    couple_id bigint not null references couples(id) on delete cascade,
+    from_id text not null,
+    to_id text not null,
+    species text not null,
+    message text not null default '',
+    created_at timestamptz not null default now(),
+    opened_at timestamptz
+  )`,
+  sql`create index if not exists couple_gifts_couple_idx on couple_gifts (couple_id)`,
+  sql`create table if not exists couple_notes (
+    id bigint generated always as identity primary key,
+    couple_id bigint not null references couples(id) on delete cascade,
+    author_id text not null,
+    tree text not null,
+    body text not null,
+    created_at timestamptz not null default now()
+  )`,
+  sql`create index if not exists couple_notes_couple_idx on couple_notes (couple_id)`,
 ];
 
 export function ensureSchema() {
