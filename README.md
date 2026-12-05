@@ -145,6 +145,26 @@ The two rarest trees in the grove, marked with a shimmering **Soulmate** label a
 
 Both beat like a heart, pulse a soft halo, and have orbiting lights, twinkling sparkles and rising hearts. Each links to its other half in the Nursery. Milestones: grow either one (+300 each), grow both for **Soulmates** (+600).
 
+## Evolving plants
+
+Plants keep growing after they join the grove. Nothing about planting changes: you still pick a plant in the Nursery and grow it as before.
+
+- Each species earns growth points every time you finish a session with it: 1 point, plus 0.5 on day 3 or later of a streak. Withered plants add nothing.
+- Stages: **Grown** (the plant's usual look), **Flourishing** at 3 points, **Radiant** at 8, **Ancient** at 20. The numbers live in `src/lib/evolution.js`.
+- Each stage changes the plant itself in its own colours: fuller canopies and more blossoms on trees, an extra tier and baubles on pines, extra stems on tulips, another arm and flowers on cacti, more caps, shards, stalks, fronds or canes, and so on. A pink plant stays pink, and nothing is drawn smaller or plainer than before.
+- Effects stay light: a soft glow from Flourishing, a few sparkles and ground blossoms from Radiant, and light rays only on Ancient in the big single-plant view, never in the grove.
+- Growth is worked out from your grown sessions, so existing groves get their stage from their history and it syncs between devices with no extra data.
+- Reaching a new stage plays the blessing celebration in the plant's colour. Preview it with `?demo=evolve&plant=sakura&stage=3`.
+- Tap a plant in the grove to see its stage and how far it is from the next one.
+
+## Weekly challenges and the collection book
+
+- Every Monday at midnight three challenges are drawn from a pool of eight (for example "Finish 4 sessions before noon" or "Finish 8 Pomodoro rounds"). Each pays coins and earns its badge; badges stack (Early Bird ×3).
+- Finish all three in one week for a **perfect week**: the first one unlocks the exclusive **Moonpetal**, later ones pay 300 coins.
+- Claims live in the synced `claims` map (`w-<monday>-<id>`), so they merge across devices by union like the monthly challenge.
+- The **Collection** card in Journey opens a book of every plant: owned ones at their evolution stage, the rest as locked silhouettes with their price or where to earn them, plus your weekly badges.
+- Pool, rewards and the weekly plant are in `src/data.js` (`WEEKLY`, `WEEKLY_PLANT`); the rules are in `src/lib/weekly.js`.
+
 ## Events and exclusive plants
 
 Exclusive plants cannot be bought. Each event repeats every year (dates inclusive); the Nursery shows where each one comes from.

@@ -5,7 +5,7 @@ import { cl, mulberry, tier } from '../lib/util';
 const VW = 400, VH = 380, TOP = 120;
 export const clock = (t) => new Date(t).toLocaleTimeString('en-SG', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-export function Island({ list, seed, sel, onPick }) {
+export function Island({ list, seed, sel, onPick, stages = {} }) {
   const shown = list.slice(-81);
   const n = cl(Math.ceil(Math.sqrt(shown.length)), 4, 9), A = 190 / n, B = A / 2;
   const { cells, decor } = useMemo(() => {
@@ -43,7 +43,7 @@ export function Island({ list, seed, sel, onPick }) {
         const w = A * 1.85 * tier(ses.secs / 60), h = w * 1.2;
         return (
           <button key={ses.id} onClick={() => onPick(ses)} className="anim-pop pointer-events-auto absolute" style={{ left: `${((x - w / 2) / VW) * 100}%`, top: `${((y - h * (222 / 240)) / VH) * 100}%`, width: `${(w / VW) * 100}%`, aspectRatio: '200/240', zIndex: i + j, animationDelay: `${Math.min(idx * 30, 900)}ms`, filter: sel === ses.id ? 'drop-shadow(0 0 10px rgba(167,243,208,.9))' : undefined }}>
-            <Plant species={ses.species} g={ses.ok ? 1 : Math.max(0.6, ses.p ?? 0.6)} dead={!ses.ok} golden={ses.golden} lite className="h-full w-full" />
+            <Plant species={ses.species} g={ses.ok ? 1 : Math.max(0.6, ses.p ?? 0.6)} dead={!ses.ok} golden={ses.golden} stage={ses.ok ? stages[ses.species] : 0} lite className="h-full w-full" />
           </button>
         );
       })}

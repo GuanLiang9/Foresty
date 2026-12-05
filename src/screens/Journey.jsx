@@ -1,9 +1,12 @@
 import { Zap as Bolt, Flame, ShieldCheck, Check, Sprout, Trees, TreePine, Mountain, Clock, Zap, Crown, Infinity as Loop, Hourglass, Flower2, Sunrise, Moon, Sparkles, Shapes, Gem, Heart, Gift, Flower, Target, HeartHandshake } from 'lucide-react';
+import { useState } from 'react';
+import { BookOpen, ChevronRight } from 'lucide-react';
 import { Coin, toast } from '../components/ui';
+import Collection, { BADGE_ICON } from '../components/Collection';
 import Plant from '../components/Plant';
-import { ACHIEVEMENTS, SP } from '../data';
+import { ACHIEVEMENTS, SP, SPECIES, WEEKLY_PLANT } from '../data';
 import { dayKey, dur } from '../lib/util';
-import { useStore, streakOf, bestStreak, okDays, xpOf, levelInfo, questsOf, claimQuest, challengesOf, eventCalendar, claimChallenge, todayMinutes, lifetime, haptic, sfx } from '../store';
+import { useStore, streakOf, bestStreak, okDays, xpOf, levelInfo, questsOf, claimQuest, challengesOf, eventCalendar, claimChallenge, weeklyNow, claimWeekly, todayMinutes, lifetime, haptic, sfx } from '../store';
 
 const ICON = { first: Sprout, t10: Trees, t50: TreePine, t200: Mountain, h5: Clock, h25: Zap, h100: Crown, s3: Flame, s7: Flame, s30: Loop, long: Hourglass, day5: Flower2, early: Sunrise, night: Moon, gold: Sparkles, col5: Shapes, colall: Gem, pink: Flower, festive: Gift, bobo: Heart, jobo: Heart, soul: HeartHandshake };
 
@@ -17,6 +20,14 @@ export default function Journey() {
   const { monthly, event } = challengesOf(s), cal = eventCalendar(s), wish = s.wish && SP[s.wish];
   const day = (t) => new Date(t).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' });
   const take = (c) => { const r = claimChallenge(c.key); if (!r) return; sfx('done'); haptic([20, 40, 60]); toast(r.coins ? `Already owned · +${r.coins} coins` : `${SP[c.reward].name} unlocked`); };
+  const [book, setBook] = useState(false), wk = weeklyNow(s), have = SPECIES.filter((x) => s.owned.includes(x.id)).length;
+  const takeWeekly = (c) => {
+    const r = claimWeekly(c.id); if (!r) return;
+    sfx(r.plant ? 'done' : 'coin'); haptic(r.plant ? [20, 40, 60] : 15);
+    toast(`${r.badge} badge · +${r.reward} coins`);
+    if (r.plant) toast(`Perfect week · ${SP[r.plant].name} unlocked`);
+    else if (r.dupe) toast(`Perfect week · +${r.dupe} coins`);
+  };
   const card = (c, label, note, open) => (
     <div className="glass relative overflow-hidden rounded-3xl p-3 pr-4">
       <div className="absolute inset-y-0 left-0 bg-rose-400/10 transition-all duration-700" style={{ width: `${open ? (c.v / c.goal) * 100 : 0}%` }} />
@@ -104,6 +115,47 @@ export default function Journey() {
         </div>
       )}
 
+      <button onClick={() => setBook(true)} className="glass press anim-rise mt-3 flex w-full items-center gap-3 rounded-3xl p-3 pr-4 text-left">
+        <div className="relative flex h-14 w-20 shrink-0 items-end justify-center">
+          {['sakura', 'shroom', 'quartz'].map((id, i) => <Plant key={id} species={id} sway={false} lite className={`h-12 w-9 ${i === 1 ? 'z-10 -mx-2 h-14' : ''}`} style={s.owned.includes(id) ? undefined : { filter: 'brightness(0) invert(1)', opacity: 0.12 }} />)}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.2em] text-violet-300"><BookOpen size={11} /> Collection</div>
+          <div className="mt-0.5 text-sm font-medium"><span className="tnum">{have}</span> of <span className="tnum">{SPECIES.length}</span> plants found</div>
+          <div className="mt-0.5 text-xs text-white/40">Stages, locked plants and badges</div>
+        </div>
+        <ChevronRight size={18} className="text-white/30" />
+      </button>
+
+      <div className="mt-7 flex items-baseline justify-between"><span className="text-[11px] font-semibold uppercase tracking-[.25em] text-white/40">This week</span><span className="text-[11px] text-white/30">New every Monday · ends {day(wk.b - 1)}</span></div>
+      <div className="mt-2 space-y-2">
+        {wk.list.map((c, i) => {
+          const Icon = BADGE_ICON[c.id];
+          return (
+            <div key={c.id} data-weekly={c.id} className="glass anim-rise relative overflow-hidden rounded-2xl px-4 py-3.5" style={{ animationDelay: `${0.12 + i * 0.05}s` }}>
+              <div className="absolute inset-y-0 left-0 bg-violet-400/10 transition-all duration-700" style={{ width: `${(c.v / c.goal) * 100}%` }} />
+              <div className="relative flex items-center gap-3">
+                <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${c.claimed ? 'border-violet-200/50 text-violet-200' : 'border-white/10 text-white/35'}`}>{Icon && <Icon size={16} />}</div>
+                <div className="min-w-0 flex-1">
+                  <div className={`text-sm font-medium ${c.claimed ? 'text-white/40 line-through' : ''}`}>{c.text}</div>
+                  <div className="tnum mt-0.5 text-xs text-white/40">{c.k === 'min' ? `${dur(c.v)} / ${dur(c.goal)}` : `${c.v} / ${c.goal}`} · {c.badge} badge</div>
+                </div>
+                {c.claimed ? <Check size={18} className="text-emerald-300" /> : c.done
+                  ? <button onClick={() => takeWeekly(c)} className="cta flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-semibold">Claim <Coin size={14} />{c.reward}</button>
+                  : <span className="tnum flex items-center gap-1 text-sm text-white/45"><Coin size={14} />{c.reward}</span>}
+              </div>
+            </div>
+          );
+        })}
+        <div className="flex items-center gap-3 rounded-2xl border border-dashed border-violet-300/25 px-3 py-2">
+          <Plant species={WEEKLY_PLANT} sway={false} lite className="h-12 w-10 shrink-0" style={s.owned.includes(WEEKLY_PLANT) ? undefined : { filter: 'brightness(0) invert(1)', opacity: 0.15 }} />
+          <div className="min-w-0 flex-1 text-xs text-white/50">
+            {wk.plantClaimed ? <><b className="text-violet-200">Perfect week</b> · all three done</> : <>Finish all three for a <b className="text-violet-200">perfect week</b>{s.owned.includes(WEEKLY_PLANT) ? <> · <Coin size={10} /> 300</> : <> · unlocks <b className="text-white/80">{SP[WEEKLY_PLANT].name}</b></>}</>}
+          </div>
+          <span className="tnum text-xs text-white/40">{wk.list.filter((c) => c.claimed).length}/3</span>
+        </div>
+      </div>
+
       <div className="mt-7 text-[11px] font-semibold uppercase tracking-[.25em] text-white/40">Challenges</div>
       <div className="mt-2 space-y-2">
         {card(monthly, monthly.name, `ends ${day(monthly.b - 1)}`, true)}
@@ -154,6 +206,7 @@ export default function Journey() {
           );
         })}
       </div>
+      <Collection open={book} onClose={() => setBook(false)} s={s} />
     </div>
   );
 }

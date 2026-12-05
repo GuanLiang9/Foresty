@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import { SP, BUYABLE, TAGS, TAG_COLORS, ACHIEVEMENTS, QUESTS, LEVELS, SOUNDS, FREE_SOUNDS, MONTHLY, EVENTS, DUPLICATE_REWARD, FIRST_BLOOM, SHIELD_PRICE, MAX_SHIELDS } from './data';
+import { SP, BUYABLE, TAGS, TAG_COLORS, ACHIEVEMENTS, QUESTS, LEVELS, SOUNDS, FREE_SOUNDS, MONTHLY, EVENTS, DUPLICATE_REWARD, WEEKLY_PLANT, FIRST_BLOOM, SHIELD_PRICE, MAX_SHIELDS } from './data';
 import { dayKey, mulberry } from './lib/util';
 import * as audio from './lib/audio';
 import { skey, MAX_TOMBS } from './lib/merge';
 import { blessingsOn, totalBlessings, BLESSING_REWARD } from './lib/blessing';
+import { evolvedBy } from './lib/evolution';
+import { weeklyOf } from './lib/weekly';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -266,7 +268,9 @@ function reward(s, drafts, totalMin, at) {
   if (boostEarned) next = { ...next, boosts: next.boosts + 1, boostDay: today };
   [next, unlocked] = award(next, at);
   const streak = streakOf(next), level = levelInfo(xpOf(next));
-  return [next, { sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level, blessed: Math.max(0, blessed), blessings: totalBlessings(next.sessions) }];
+  // Grown plants of a species keep evolving as more of them are grown (lib/evolution.js).
+  const evolved = evolvedBy(s.sessions, sessions.filter((x) => x.ok));
+  return [next, { evolved, sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level, blessed: Math.max(0, blessed), blessings: totalBlessings(next.sessions) }];
 }
 
 export function startSession(note = '') {
@@ -419,6 +423,23 @@ export function claimChallenge(key) {
   const [next] = award({ ...state, claims: { ...state.claims, [key]: 1 }, coins: state.coins + (dupe ? DUPLICATE_REWARD : 0), owned: dupe ? state.owned : [...state.owned, c.reward] }, Date.now());
   commit(next);
   return dupe ? { coins: DUPLICATE_REWARD } : { species: c.reward };
+}
+
+export const weeklyNow = (s) => weeklyOf(s.sessions, s.claims);
+
+// Claims one weekly challenge (coins + its badge). The third one claimed in a week also unlocks WEEKLY_PLANT
+// (or pays DUPLICATE_REWARD if it is already owned).
+export function claimWeekly(id) {
+  const w = weeklyNow(state), c = w.list.find((x) => x.id === id);
+  if (!c || !c.done || c.claimed) return null;
+  let claims = { ...state.claims, [c.key]: 1 }, coins = state.coins + c.reward, owned = state.owned, plant = null, dupe = 0;
+  if (w.list.every((x) => x.id === id || x.claimed) && !claims[w.key]) {
+    claims = { ...claims, [w.key]: 1 };
+    if (owned.includes(WEEKLY_PLANT)) { dupe = DUPLICATE_REWARD; coins += dupe; } else { owned = [...owned, WEEKLY_PLANT]; plant = WEEKLY_PLANT; }
+  }
+  const [next] = award({ ...state, claims, coins, owned }, Date.now());
+  commit(next);
+  return { reward: c.reward, badge: c.badge, plant, dupe };
 }
 
 export function deleteSession(id) {

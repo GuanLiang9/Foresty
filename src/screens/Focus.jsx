@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Flame, Settings2, Volume2, ShieldCheck, Coffee, Share2, Trophy, CloudRain, Wind, Waves, MoonStar, AudioWaveform, Droplets, Bell, Plus, Minus, ChevronRight, ArrowUp, Pause, Play, Zap, Lock, X, Sun, Target, Timer, RotateCcw, SkipForward, Heart, HeartHandshake } from 'lucide-react';
+import { Flame, Settings2, Volume2, ShieldCheck, Coffee, Share2, Trophy, CloudRain, Wind, Waves, MoonStar, AudioWaveform, Droplets, Bell, Plus, Minus, ChevronRight, ArrowUp, Pause, Play, Zap, Lock, X, Sun, Target, Timer, RotateCcw, SkipForward, Heart, HeartHandshake, Sprout } from 'lucide-react';
 import Plant from '../components/Plant';
 import { Sheet, Coin, Toggle, Stepper, toast } from '../components/ui';
 import { useSmooth, useGrowIn, useCount } from '../lib/hooks';
@@ -8,6 +8,8 @@ import * as audio from '../lib/audio';
 import { cl, mmss, dur, tier, notify } from '../lib/util';
 import { SP, SOUNDS, PHRASES, FIRST_BLOOM } from '../data';
 import { BOBO, JOBO, BLESSING_REWARD } from '../lib/blessing';
+import { STAGES, stagesBySpecies } from '../lib/evolution';
+import { glowOf, tint } from '../components/Plant';
 import { useStore, getState, setSetting, startSession, cancelSession, finishSession, stopFree, confirmHarvest, heartbeat, markAway, clearCheckin, select, addTag, removeTag, isCustomTag, buySound, togglePause, settlePause, isPaused, pausedTotal, pauseLeft, elapsedOf, streakOf, todayMinutes, haptic, sfx, SPEED, GRACE, MAX_SW, MIN_SW, isTimed, pomoSpecies, startBreak, toggleBreakPause, endBreak, resetPomo, breakLeft, breakMs } from '../store';
 
 const SAVER_MS = 15000;
@@ -77,6 +79,27 @@ function Blessing({ g }) {
   );
 }
 
+// Evolution: the same celebration as a blessing (halo, rings, burst, floating sparks), tinted with the
+// plant's own colour and showing it at its new stage.
+function Evolution({ g, e, golden }) {
+  const sp = SP[e.species], c = glowOf(sp, golden), cols = [c, tint(c, 0.5), '#ffffff', tint(c, 0.25)];
+  return (
+    <div className="relative h-60 w-52 short:h-44 short:w-40">
+      <div className="bless-halo absolute -inset-10 rounded-full" style={{ background: `radial-gradient(closest-side, ${c}66, ${c}22 55%, transparent)` }} />
+      {[0, 1.2].map((d) => <div key={d} className="absolute inset-0 flex items-center justify-center"><div className="pulse-ring h-56 w-56 rounded-full border short:h-40 short:w-40" style={{ borderColor: `${c}88`, animationDelay: `${d}s` }} /></div>)}
+      {[...Array(26)].map((_, i) => {
+        const a = (i / 26) * Math.PI * 2, d = 120 + ((i * 47) % 100);
+        return <Sparkle key={i} size={10 + (i % 3) * 4} className="anim-burst absolute left-1/2 top-1/2" style={{ color: cols[i % cols.length], '--bx': `${Math.cos(a) * d}px`, '--by': `${Math.sin(a) * d - 40}px`, '--br': `${(i % 2 ? 1 : -1) * (90 + i * 10)}deg`, animationDelay: `${0.5 + (i % 6) * 0.05}s` }} />;
+      })}
+      {[...Array(12)].map((_, i) => <Sparkle key={`f${i}`} size={8 + (i % 4) * 3} className="bless-float absolute bottom-6" style={{ left: `${6 + ((i * 37) % 88)}%`, color: cols[i % 4], animationDelay: `${1 + i * 0.35}s`, animationDuration: `${3.4 + (i % 3) * 0.6}s` }} />)}
+      <Plant species={e.species} g={g} golden={golden} stage={e.stage} className="relative h-full w-full" />
+    </div>
+  );
+}
+const Sparkle = ({ size, className, style }) => (
+  <svg viewBox="-8 -8 16 16" width={size} height={size} className={className} style={style}><path d="M0 -7L1.6 -1.6L7 0L1.6 1.6L0 7L-1.6 1.6L-7 0L-1.6 -1.6Z" fill="currentColor" /></svg>
+);
+
 const Line = ({ icon, children, delay }) => (
   <div className="glass anim-rise flex items-center gap-3 rounded-2xl px-4 py-3 text-left text-sm" style={{ animationDelay: `${delay}s` }}>{icon}<span className="flex-1">{children}</span></div>
 );
@@ -86,19 +109,21 @@ function Done({ r, breakMin, onBreak, onClose }) {
   const x = r.session, n = r.sessions.length, sp = SP[x.species], g = useGrowIn(x.id, 1500);
   const total = r.coins + r.unlocked.reduce((s, a) => s + a.reward, 0), coins = useCount(total, 1400);
   const { wish: w, coins: coinsNow } = getState(), wish = w && SP[w];
+  const stages = useMemo(() => stagesBySpecies(getState().sessions), [x.id]), ev = !r.blessed && (r.evolved?.find((e) => e.species === x.species) || r.evolved?.[0]);
   const share = () => navigator.share?.({ text: `I just grew ${n > 1 ? `${n} plants` : an(sp.name).toLowerCase()} with ${dur(r.minutes)} of focus in Evergrove.` }).catch(() => {});
   return (
     <div className="anim-fade fixed inset-0 z-40 overflow-y-auto bg-ink/95 backdrop-blur-2xl">
       <div className="mx-auto flex min-h-full max-w-md flex-col items-center justify-center px-7 py-10 text-center">
-        {r.blessed ? <Blessing g={g} /> : <div className="relative h-60 w-52 short:h-44 short:w-40">
+        {r.blessed ? <Blessing g={g} /> : ev ? <Evolution g={g} e={ev} golden={x.golden} /> : <div className="relative h-60 w-52 short:h-44 short:w-40">
           <div className="absolute inset-0 flex items-center justify-center"><div className="pulse-ring h-48 w-48 rounded-full border border-emerald-300/40 short:h-36 short:w-36" /></div>
           <div className="absolute inset-0 rounded-full" style={{ background: `radial-gradient(closest-side, ${r.golden ? 'rgba(251,191,36,.35)' : 'rgba(52,211,153,.3)'}, transparent)` }} />
           <Burst />
-          {r.sessions.slice(1, 3).map((y, i) => <Plant key={y.id} species={y.species} g={g} golden={y.golden} className="absolute bottom-0 h-3/5 w-3/5 opacity-90" style={i ? { right: '-22%' } : { left: '-22%' }} />)}
-          <Plant species={x.species} g={g} golden={x.golden} className="relative h-full w-full" />
+          {r.sessions.slice(1, 3).map((y, i) => <Plant key={y.id} species={y.species} g={g} golden={y.golden} stage={stages[y.species]} className="absolute bottom-0 h-3/5 w-3/5 opacity-90" style={i ? { right: '-22%' } : { left: '-22%' }} />)}
+          <Plant species={x.species} g={g} golden={x.golden} stage={stages[x.species]} className="relative h-full w-full" />
         </div>}
         {r.blessed
           ? <p className="anim-rise soulmate-text mt-2 text-[12px] font-semibold uppercase tracking-[.3em]">Soulmate blessing{r.golden ? ' · golden bloom' : ''}</p>
+          : ev ? <p className="anim-rise mt-2 text-[12px] font-semibold uppercase tracking-[.3em]" style={{ color: tint(glowOf(SP[ev.species], x.golden), 0.35) }}>Evolved · {STAGES[ev.stage].name}</p>
           : <p className={`anim-rise mt-2 text-[11px] font-semibold uppercase tracking-[.3em] ${r.golden ? 'shimmer' : 'text-emerald-300'}`}>{r.golden ? 'Golden bloom · coins doubled' : 'Fully grown'}</p>}
         <h2 className="anim-rise mt-2 text-[40px] font-semibold leading-none tracking-tighter" style={{ animationDelay: '.08s' }}>{dur(r.minutes)} <span className="text-white/40">focused</span></h2>
         {r.preview && <p className="anim-rise mt-3 rounded-full border border-pink-300/30 px-3 py-1 text-[11px] text-pink-200/80">Preview only · nothing was added to your grove</p>}
@@ -107,6 +132,7 @@ function Done({ r, breakMin, onBreak, onClose }) {
           <Line delay={0.25} icon={<Coin size={20} />}><b className="tnum">+{coins}</b> coins{r.boosted && <span className="text-amber-300"> · 2× boost used</span>}</Line>
           {p && <Line delay={0.27} icon={<Timer size={20} className="text-cyan-300" />}>Round <b>{p.round}</b> done · {longB ? 'long break earned' : 'short break next'}</Line>}
           {r.blessed > 0 && <Line delay={0.26} icon={<HeartHandshake size={20} className="text-pink-300" />}><span className="soulmate-text font-semibold">Blessing {r.blessed > 1 ? `×${r.blessed}` : `#${r.blessings}`}</span> · <b>+{r.blessed * BLESSING_REWARD}</b> · {r.blessings} in all</Line>}
+          {(r.evolved || []).map((e, i) => <Line key={e.species} delay={0.27 + i * 0.02} icon={<Sprout size={20} style={{ color: tint(glowOf(SP[e.species]), 0.3) }} />}><b>{SP[e.species].name}</b> evolved to <b>{STAGES[e.stage].name}</b></Line>)}
           {r.firstBloom && <Line delay={0.28} icon={<Sun size={20} className="text-amber-200" />}>First bloom of the day · <b>+{FIRST_BLOOM}</b> bonus</Line>}
           {wish && !r.preview && <Line delay={0.6} icon={<Target size={20} className="text-rose-300" />}>{coinsNow >= wish.price ? <><b>{wish.name}</b> is ready to unlock</> : <><b className="tnum">{wish.price - coinsNow}</b> coins to {wish.name}</>}</Line>}
           {r.boostEarned && <Line delay={0.3} icon={<Zap size={20} className="text-amber-300" fill="currentColor" />}>Daily goal reached · <b>2× boost</b> for your next session</Line>}
@@ -268,6 +294,7 @@ function Harvest({ h, owned, streak, onDone }) {
 
 export default function Focus({ onSettings, go }) {
   const s = useStore(), a = s.active, cfg = s.settings;
+  const stages = useMemo(() => stagesBySpecies(s.sessions), [s.sessions]);
   const [now, setNow] = useState(Date.now());
   const [result, setResult] = useState(null);
   const [sheet, setSheet] = useState(null);
@@ -280,8 +307,9 @@ export default function Focus({ onSettings, go }) {
 
   const show = (r) => {
     const ok = r.session.ok;
-    sfx(r.blessed ? 'bless' : ok ? 'done' : 'fail');
-    haptic(r.blessed ? [40, 50, 40, 50, 40, 120, 160] : ok ? [30, 60, 30, 60, 90] : 250);
+    const big = r.blessed || r.evolved?.length;
+    sfx(big ? 'bless' : ok ? 'done' : 'fail');
+    haptic(big ? [40, 50, 40, 50, 40, 120, 160] : ok ? [30, 60, 30, 60, 90] : 250);
     if (document.hidden) notify(r.blessed ? 'Bobo and Jobo are blessed' : ok ? 'Your plant is fully grown' : 'Your plant withered', ok ? `+${r.coins} coins. Come and see it.` : 'Come back and plant again.');
     setResult(r);
     setNote('');
@@ -291,6 +319,15 @@ export default function Focus({ onSettings, go }) {
     if (new URLSearchParams(location.search).get('demo') !== 'blessing') return;
     const t = Date.now(), x = { id: t, start: t - 72e5, end: t, secs: 7200, p: 1, species: JOBO, tag: 'work', note: '', ok: true, golden: false, coins: BLESSING_REWARD, deep: true, mode: 'timer' };
     const id = setTimeout(() => show({ session: x, sessions: [x], minutes: 120, coins: BLESSING_REWARD, unlocked: [], blessed: 1, blessings: 1, preview: true }), 400);
+    return () => clearTimeout(id);
+  }, []);
+  // `?demo=evolve` previews the evolution screen (optional &plant=sakura&stage=1..3). Nothing is saved.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('demo') !== 'evolve') return;
+    const t = Date.now(), species = SP[q.get('plant')] ? q.get('plant') : 'sakura', stage = Math.max(1, Math.min(3, +q.get('stage') || 2));
+    const x = { id: t, start: t - 15e5, end: t, secs: 1500, p: 1, species, tag: 'work', note: '', ok: true, golden: false, coins: 13, deep: true, mode: 'timer' };
+    const id = setTimeout(() => show({ session: x, sessions: [x], minutes: 25, coins: 13, unlocked: [], evolved: [{ species, stage }], preview: true }), 400);
     return () => clearTimeout(id);
   }, []);
   const end = (ok, at, reason) => { const r = finishSession(ok, at, reason); if (r) show({ ...r, reason }); };
@@ -463,7 +500,7 @@ export default function Focus({ onSettings, go }) {
               <path d="M0 60V34Q100 -6 200 34V60Z" fill="url(#soil)" />
             </svg>
             <div className={`absolute bottom-[10.5%] left-1/2 h-[74%] origin-[50%_92%] transition-[transform,opacity] duration-1000 ${paused ? 'opacity-50' : ''}`} style={{ transform: `translateX(-50%) scale(${scale})`, aspectRatio: '200/240' }}>
-              <Plant species={sp.id} g={g} sway={!paused} className="h-full w-full" />
+              <Plant species={sp.id} g={g} stage={stages[sp.id]} sway={!paused} className="h-full w-full" />
             </div>
           </Dial>
         </div>
