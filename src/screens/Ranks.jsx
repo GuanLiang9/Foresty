@@ -4,6 +4,7 @@ import { toast, input } from '../components/ui';
 import { RaceBars } from '../components/Charts';
 import Compete from './Compete';
 import Couple, { pendingPair } from './Couple';
+import { usePulse } from '../lib/couplePulse';
 import { useAccount, signIn, signUp } from '../lib/auth';
 import FriendGrove from '../components/FriendGrove';
 import { signOutSynced, pushIfChanged } from '../lib/sync';
@@ -99,6 +100,7 @@ function Friends() {
 
 export default function Ranks() {
   const acc = useAccount(), [view, setView] = useState(() => (pendingPair() ? 'couple' : 'compete'));
+  const unread = usePulse().unread;
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-5 pb-32 pt-[calc(env(safe-area-inset-top)+14px)]">
       <div className="flex items-center justify-between">
@@ -112,7 +114,7 @@ export default function Ranks() {
         <>
           <div className="mt-5 grid grid-cols-3 rounded-full bg-white/[.06] p-1 text-sm">
             {[['compete', 'Compete', Trophy], ['friends', 'Friends', Users], ['couple', 'Us', Heart]].map(([k, l, Icon]) => (
-              <button key={k} onClick={() => setView(k)} className={`flex h-10 items-center justify-center gap-2 rounded-full font-medium transition-colors ${view === k ? 'bg-white/15 text-white' : 'text-white/45'}`}><Icon size={15} />{l}</button>
+              <button key={k} onClick={() => setView(k)} className={`flex h-10 items-center justify-center gap-2 rounded-full font-medium transition-colors ${view === k ? 'bg-white/15 text-white' : 'text-white/45'}`}><Icon size={15} />{l}{k === 'couple' && unread && view !== k && <span aria-hidden="true" data-unread className="-ml-1 h-2 w-2 rounded-full bg-pink-400" />}</button>
             ))}
           </div>
           {view === 'friends' ? <Friends /> : view === 'couple' ? <Couple /> : <Compete />}

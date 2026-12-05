@@ -151,7 +151,49 @@ try {
   const scroller = bobo.page.locator('.overflow-y-auto').first();
   await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight * 0.42; }); await shot(bobo, '6-partner-week');
 
-  console.log('7. Own groves untouched; unpair clears everything shared');
+  console.log('7. Live: notes and cheers show up on the other phone within seconds, no reload');
+  // Both phones are on Ranks > Us. Bobo's note is slow to reach the server, but shows on Bobo's screen at once.
+  await bobo.page.route('**/api/couple?op=note*', async (r) => { await new Promise((x) => setTimeout(x, 1500)); await r.continue(); });
+  const t0 = Date.now();
+  const boxB = bobo.page.getByPlaceholder('Leave a love note…');
+  await boxB.fill('Dinner at 7? ♡'); await boxB.press('Enter');
+  await bobo.page.locator('li', { hasText: 'Dinner at 7? ♡' }).waitFor({ timeout: 1000 });
+  assert.equal(await boxB.inputValue(), '', 'box cleared straight away');
+  ok(`sender sees the note instantly (${Date.now() - t0} ms, server took 1.5 s)`);
+  await jobo.page.locator('li', { hasText: 'Dinner at 7? ♡' }).waitFor({ timeout: 12000 });
+  await jobo.page.getByText('💌 Bobo: Dinner at 7? ♡').waitFor({ timeout: 3000 });
+  const lag = Date.now() - t0;
+  assert.ok(await jobo.page.locator('[data-fresh]').count() >= 1, 'new note glows');
+  ok(`Jobo sees it ${(lag / 1000).toFixed(1)} s later without reloading, highlighted`); await shot(jobo, '7-live-note');
+  await bobo.page.locator('li', { hasText: 'Dinner at 7? ♡' }).getByText(/ago|just now/).waitFor();
+  await bobo.page.unroute('**/api/couple?op=note*');
+  const t1 = Date.now();
+  await jobo.page.getByText('Can’t wait to see you ♡').click();
+  await bobo.page.locator('li', { hasText: 'Can’t wait to see you ♡' }).waitFor({ timeout: 12000 });
+  ok(`and back: Jobo's cheer reached Bobo in ${((Date.now() - t1) / 1000).toFixed(1)} s`);
+
+  console.log('8. Away from Us: unread dot + toast, cleared when opening Us');
+  await jobo.page.getByRole('button', { name: 'Focus', exact: true }).click();
+  await bobo.page.getByPlaceholder('Leave a love note…').fill('Look at the sunset 🌅');
+  await bobo.page.getByLabel('Send note').last().click();
+  await until(async () => (await pg.query("select count(*)::int n from couple_notes where body like 'Look at%'")).rows[0].n === 1, 'note stored');
+  await jobo.page.evaluate(() => dispatchEvent(new Event('focus'))); // app coming back to the front checks at once
+  await jobo.page.locator('nav [data-unread]').waitFor({ timeout: 8000 });
+  await jobo.page.getByText('💌 Bobo: Look at the sunset 🌅').waitFor({ timeout: 3000 });
+  ok('dot on Ranks and a toast with the note'); await shot(jobo, '8-unread');
+  await jobo.page.getByRole('button', { name: 'Ranks' }).click();
+  await jobo.page.locator('[data-unread]').first().waitFor();
+  ok('dot on the Us tab too');
+  await us(jobo);
+  await jobo.page.locator('li', { hasText: 'Look at the sunset 🌅' }).waitFor();
+  await until(async () => (await jobo.page.locator('[data-unread]').count()) === 0, 'dot cleared');
+  await jobo.page.reload(); await jobo.page.getByRole('button', { name: 'Ranks' }).click();
+  await jobo.page.waitForTimeout(1500);
+  assert.equal(await jobo.page.locator('[data-unread]').count(), 0, 'stays read after reopening');
+  ok('opening Us clears the dot, and it stays cleared');
+  await us(jobo);
+
+  console.log('9. Own groves untouched; unpair clears everything shared');
   const bCloud = (await pg.query('select data from game_state where user_id=$1', [bId])).rows[0].data;
   assert.equal(bCloud.sessions.length, 3); assert.ok(!bCloud.owned.includes('heart')); ok('Bobo\'s own grove still 3 plants, nothing of Jobo\'s mixed in');
   await jobo.page.getByRole('button', { name: 'Unpair' }).click();

@@ -1,7 +1,7 @@
 // "Us": a shared grove for two. Pair with an invite code or link, then a tree grows in the joint grove every day
 // you both focus. Send each other gift plants, pin love notes on trees, and see how your partner's week is going.
 // All shared data lives on the server (api/couple.js); each person's own grove and cloud sync are untouched.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Heart, Gift, Copy, Share2, Send, X, ChevronRight, Sparkles } from 'lucide-react';
 import Plant from '../components/Plant';
 import { Island } from '../components/Island';
@@ -11,6 +11,7 @@ import { useGrowIn } from '../lib/hooks';
 import { pushIfChanged, syncSessions } from '../lib/sync';
 import { recall, remember } from '../lib/cache';
 import { api } from '../lib/api';
+import { usePulse, watchPulse, markSeen, lastSeen } from '../lib/couplePulse';
 import { dur } from '../lib/util';
 import { SP } from '../data';
 import { useStore, getState, set, haptic, sfx } from '../store';
@@ -56,14 +57,15 @@ function TwinBars({ days, names }) {
   );
 }
 
-function NoteList({ notes, partner, onDelete }) {
+// New notes from your partner (arrived live, or unread when you opened Us) glow for a few seconds.
+function NoteList({ notes, partner, onDelete, fresh }) {
   if (!notes.length) return null;
   return (
     <ul className="space-y-2">
       {notes.map((n) => (
-        <li key={n.id} className={`flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm ${n.mine ? 'ml-8 bg-emerald-400/10' : 'mr-8 bg-pink-400/10'}`}>
-          <span className="min-w-0 flex-1 break-words">{n.body}<span className="mt-0.5 block text-[10px] text-white/40">{n.mine ? 'You' : partner} · {ago(n.at)}</span></span>
-          {n.mine && <button aria-label="Delete note" onClick={() => onDelete(n.id)} className="press -mr-1 p-1 text-white/30"><X size={13} /></button>}
+        <li key={n.id} data-fresh={fresh?.has(n.id) || undefined} className={`flex items-start gap-2 rounded-2xl px-3.5 py-2.5 text-sm transition-opacity ${n.mine ? 'ml-8 bg-emerald-400/10' : 'mr-8 bg-pink-400/10'} ${n.pending ? 'opacity-60' : ''} ${fresh?.has(n.id) ? 'note-fresh' : ''}`}>
+          <span className="min-w-0 flex-1 break-words">{n.body}<span className="mt-0.5 block text-[10px] text-white/40">{n.mine ? 'You' : partner} · {n.pending ? 'sending…' : ago(n.at)}</span></span>
+          {n.mine && !n.pending && <button aria-label="Delete note" onClick={() => onDelete(n.id)} className="press -mr-1 p-1 text-white/30"><X size={13} /></button>}
         </li>
       ))}
     </ul>
@@ -71,12 +73,13 @@ function NoteList({ notes, partner, onDelete }) {
 }
 
 function NoteBox({ onSend, placeholder = 'Leave a love note…' }) {
-  const [text, setText] = useState(''), [busy, setBusy] = useState(false);
-  const send = async (e) => { e.preventDefault(); if (!text.trim()) return; setBusy(true); if (await onSend(text)) setText(''); setBusy(false); };
+  const [text, setText] = useState('');
+  // The note shows up straight away (see `note` in Together); if sending fails, the text comes back to the box.
+  const send = async (e) => { e.preventDefault(); const t = text; if (!t.trim()) return; setText(''); if (!(await onSend(t))) setText((x) => x || t); };
   return (
     <form onSubmit={send} className="flex gap-2">
       <input className={input} placeholder={placeholder} maxLength={140} value={text} onChange={(e) => setText(e.target.value)} />
-      <button aria-label="Send note" disabled={busy || !text.trim()} className="press flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pink-400/80 text-black disabled:opacity-30"><Send size={17} /></button>
+      <button aria-label="Send note" disabled={!text.trim()} className="press flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pink-400/80 text-black disabled:opacity-30"><Send size={17} /></button>
     </form>
   );
 }
@@ -175,7 +178,7 @@ function Pairing({ d, reload }) {
   );
 }
 
-function Together({ d, reload, setD }) {
+function Together({ d, reload, setD, fresh }) {
   const [sel, setSel] = useState(null), [giftOpen, setGiftOpen] = useState(false), [opened, setOpened] = useState(null), [grove, setGrove] = useState(false), [rm, setRm] = useState(false);
   const P = d.partner.name;
   const trees = useMemo(() => {
@@ -188,10 +191,17 @@ function Together({ d, reload, setD }) {
   const notesFor = (tree) => d.notes.filter((n) => n.tree === tree);
   const today = d.focus.at(-1) || { me: 0, partner: 0 };
 
+  // Optimistic: the note appears at once (marked "sending…"), then is swapped for the saved one.
   const note = async (tree, text) => {
-    try { const { note: n } = await api('couple?op=note', { method: 'POST', body: { tree, text } }); setD({ ...d, notes: [...d.notes, n] }); haptic(15); return true; } catch (x) { toast(x.message); return false; }
+    const tmp = { id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, tree, body: text.replace(/\s+/g, ' ').trim().slice(0, 140), mine: true, at: new Date().toISOString(), pending: true };
+    setD((p) => ({ ...p, notes: [...p.notes, tmp] })); haptic(15);
+    try {
+      const { note: n } = await api('couple?op=note', { method: 'POST', body: { tree, text } });
+      setD((p) => ({ ...p, notes: p.notes.some((x) => x.id === n.id) ? p.notes.filter((x) => x.id !== tmp.id) : p.notes.map((x) => (x.id === tmp.id ? n : x)) }));
+      return true;
+    } catch (x) { setD((p) => ({ ...p, notes: p.notes.filter((y) => y.id !== tmp.id) })); toast(x.message); return false; }
   };
-  const unnote = async (id) => { setD({ ...d, notes: d.notes.filter((n) => n.id !== id) }); try { await api('couple?op=unnote', { method: 'POST', body: { id } }); } catch (x) { toast(x.message); reload(); } };
+  const unnote = async (id) => { setD((p) => ({ ...p, notes: p.notes.filter((n) => n.id !== id) })); try { await api('couple?op=unnote', { method: 'POST', body: { id } }); } catch (x) { toast(x.message); reload(); } };
   const open = async (g) => {
     try {
       const r = await api('couple?op=open', { method: 'POST', body: { id: g.id } });
@@ -244,7 +254,7 @@ function Together({ d, reload, setD }) {
                   : <><div className="font-semibold">{SP[picked.species]?.name} · a gift</div><div className="text-xs text-white/55">From {picked.gift.mine ? 'you' : P}{picked.gift.message ? ` · “${picked.gift.message}”` : ''}</div></>}
               </div>
             </div>
-            <NoteList notes={notesFor(picked.id)} partner={P} onDelete={unnote} />
+            <NoteList notes={notesFor(picked.id)} partner={P} onDelete={unnote} fresh={fresh} />
             <NoteBox onSend={(t) => note(picked.id, t)} placeholder="Pin a note on this tree…" />
           </div>
         ) : trees.length > 0 && <p className="text-center text-xs text-white/35">A tree grows each day you both focus. Tap one to leave a note.</p>}
@@ -258,7 +268,7 @@ function Together({ d, reload, setD }) {
         </div>
         <TwinBars days={d.focus} names={{ partner: P }} />
         <div className="no-scrollbar -mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
-          {CHEERS.map((c) => <button key={c} onClick={async () => { if (await note('us', c)) toast(`Cheer sent to ${P}`); }} className="press h-9 shrink-0 rounded-full bg-pink-400/15 px-3.5 text-xs font-medium text-pink-100">{c}</button>)}
+          {CHEERS.map((c) => <button key={c} onClick={() => { toast(`Cheer sent to ${P}`); note('us', c); }} className="press h-9 shrink-0 rounded-full bg-pink-400/15 px-3.5 text-xs font-medium text-pink-100">{c}</button>)}
         </div>
         <button onClick={() => setGrove(true)} className="press mt-3 flex w-full items-center justify-between rounded-2xl bg-white/[.05] px-4 py-3 text-sm">See {P}'s own grove<ChevronRight size={16} className="text-white/35" /></button>
       </div>
@@ -267,7 +277,7 @@ function Together({ d, reload, setD }) {
 
       <div className="glass anim-rise space-y-3 rounded-3xl p-4">
         <Label>Love notes</Label>
-        <NoteList notes={notesFor('us')} partner={P} onDelete={unnote} />
+        <NoteList notes={notesFor('us')} partner={P} onDelete={unnote} fresh={fresh} />
         {!notesFor('us').length && <p className="text-sm text-white/45">Nothing yet. Say something sweet.</p>}
         <NoteBox onSend={(t) => note('us', t)} />
       </div>
@@ -281,19 +291,53 @@ function Together({ d, reload, setD }) {
   );
 }
 
+// Keep my notes that are still on their way when a fresh copy arrives from the server (dropped once the saved one is in it).
+const keepPending = (r, prev) => {
+  if (r?.status !== 'paired' || !prev?.notes) return r;
+  const pending = prev.notes.filter((p) => p.pending && !r.notes.some((n) => n.mine && n.tree === p.tree && n.body === p.body && +new Date(n.at) >= +new Date(p.at) - 60e3));
+  return pending.length ? { ...r, notes: [...r.notes, ...pending] } : r;
+};
+const newest = (list) => list.reduce((m, x) => Math.max(m, Number(x.id) || 0), 0);
+
 export default function Couple() {
-  const [d, setD] = useState(() => recall('couple')), [err, setErr] = useState('');
-  const load = useCallback(() => Promise.all([syncSessions(), pushIfChanged()].map((p) => Promise.resolve(p).catch(() => {})))
+  const [d, setRaw] = useState(() => recall('couple')), [err, setErr] = useState(''), [fresh, setFresh] = useState(() => new Set());
+  const setD = useCallback((x) => setRaw((p) => remember('couple', typeof x === 'function' ? x(p) : x)), []);
+  // full: also upload my own new sessions first (on open). Live refreshes skip that and just read.
+  const load = useCallback((full = true) => (full ? Promise.all([syncSessions(), pushIfChanged()].map((p) => Promise.resolve(p).catch(() => {}))) : Promise.resolve())
     .then(() => api(`couple?op=get&tz=${new Date().getTimezoneOffset()}`))
-    .then((r) => { setD(remember('couple', r)); setErr(''); })
-    .catch((x) => !recall('couple') && setErr(x.message)), []);
+    .then((r) => { setD((p) => keepPending(r, p)); setErr(''); })
+    .catch((x) => !recall('couple') && setErr(x.message)), [setD]);
+
+  // Live: poll the tiny pulse every few seconds while this screen is open; re-read the grove only when it changed.
+  const pulse = usePulse(), lastV = useRef(pulse.v);
+  useEffect(() => { load(); return watchPulse(); }, [load]);
   useEffect(() => {
-    load();
-    const t = setInterval(() => { if (!document.hidden) load(); }, 60000); // see the partner's focus and new gifts without reopening
-    return () => clearInterval(t);
-  }, [load]);
+    if (!pulse.v || pulse.v === lastV.current) return;
+    const first = lastV.current == null;
+    lastV.current = pulse.v;
+    if (!first) load(false);
+  }, [pulse.v, load]);
+
+  // What's new from my partner since the last look: unread on open, or arriving while open. Light it up, then mark seen.
+  const known = useRef(null);
+  useEffect(() => {
+    if (d?.status !== 'paired') { known.current = null; return; }
+    const theirs = d.notes.filter((n) => !n.mine && !n.pending), inbox = d.gifts.filter((g) => !g.mine);
+    const seen = lastSeen(), live = known.current != null;
+    const notes = theirs.filter((n) => (live ? !known.current.has(n.id) : Number(n.id) > seen.note)), gifts = inbox.filter((g) => !g.opened && (live ? !known.current.has(`g${g.id}`) : Number(g.id) > seen.gift));
+    known.current = new Set([...theirs.map((n) => n.id), ...inbox.map((g) => `g${g.id}`)]);
+    if (live && notes.length) toast(`💌 ${d.partner.name}: ${notes.at(-1).body}`);
+    if (live && gifts.length) toast(`🎁 ${d.partner.name} sent you a gift`);
+    if (notes.length) {
+      if (live) haptic([15, 60, 15]);
+      setFresh((f) => new Set([...f, ...notes.map((n) => n.id)]));
+      setTimeout(() => setFresh((f) => { const n = new Set(f); notes.forEach((x) => n.delete(x.id)); return n; }), 6000);
+    }
+    if (!document.hidden) markSeen(newest(theirs), newest(inbox));
+  }, [d]);
+
   if (err) return <p className="py-10 text-center text-sm text-rose-300">{err}</p>;
   if (!d) return <p className="py-10 text-center text-sm text-white/40">Loading…</p>;
-  if (d.status === 'paired') return <Together d={d} reload={load} setD={(x) => setD(remember('couple', x))} />;
+  if (d.status === 'paired') return <Together d={d} reload={load} setD={setD} fresh={fresh} />;
   return <Pairing d={d} reload={load} />;
 }
