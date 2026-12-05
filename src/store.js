@@ -578,6 +578,22 @@ export function placeItem(k, ref, u, v, metrics) {
 export const moveItem = (id, k, ref, u, v) => putItem(id, { k, ref, ...clampItem(k, ref, u, v) });
 export const removeItem = (id) => putItem(id, { gone: true });
 
+// Several garden changes in one save: { id: { k, ref, u, v } | { gone: true } }. Returns what each item was
+// before (undefined = it had no saved entry), which is exactly what undoGarden() needs to put things back.
+export function editGarden(changes) {
+  const prev = {}, next = { ...state.garden };
+  for (const [id, it] of Object.entries(changes)) {
+    const was = state.garden[id];
+    prev[id] = was && !was.gone ? { k: was.k, ref: was.ref, u: was.u, v: was.v } : was ? { gone: true } : undefined;
+    next[id] = it.gone ? { gone: true, at: stamp(id) } : { k: it.k, ref: it.ref, ...clampItem(it.k, it.ref, it.u, it.v), at: stamp(id) };
+  }
+  if (Object.keys(changes).length) commit({ ...state, garden: next });
+  return prev;
+}
+// Puts items back as they were. An item that had no entry is removed (a placed decoration), unless it is a plant
+// that had a default spot: the caller passes its old spot instead so it comes back exactly there.
+export const undoGarden = (prev) => editGarden(Object.fromEntries(Object.entries(prev).map(([id, it]) => [id, it || { gone: true }])));
+
 export function buyDecor(id) {
   const d = DC[id];
   if (!d || d.earn || !d.price || state.ownedDecor.includes(id) || state.coins < d.price) return false;
