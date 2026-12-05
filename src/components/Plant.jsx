@@ -375,7 +375,246 @@ function Cane({ g, pal, dead }) {
   );
 }
 
-const KIND = { round: Round, pine: Pine, flower: Flower, cactus: Cactus, bamboo: Bamboo, palm: Palm, willow: Willow, shroom: Shroom, crystal: Crystal, heart: Heart, tulip: Tulip, poinsettia: Poinsettia, cane: Cane };
+// ---- Pink garden II and soft colours: peony, dangling hearts, magnolia, bonsai, wisteria, hydrangea ----
+const shade = (c, w) => `#${hex(c).map((v) => Math.round(v * (1 - w)).toString(16).padStart(2, '0')).join('')}`;
+const LEAF = 'M0 0C-7 -8 -8 -24 0 -34C8 -24 7 -8 0 0Z';
+const WIDE = 'M0 0C-14 -8 -15 -30 0 -40C15 -30 14 -8 0 0Z';
+const leaf = (k, x, y, rot, sc, fill, vein = true) => (
+  <g key={k} transform={`translate(${x} ${y}) rotate(${rot}) scale(${sc})`}>
+    <path d={LEAF} fill={fill} />
+    {vein && <path d="M0 -2V-28" stroke="rgba(0,0,0,.18)" strokeWidth="1.2" strokeLinecap="round" />}
+  </g>
+);
+
+// Peony: a ruffled ball of petals, lighter towards the heart.
+const RUFF = [...Array(9)].map((_, i) => [Math.cos((i * 40 * Math.PI) / 180) * 15, Math.sin((i * 40 * Math.PI) / 180) * 13]);
+const MIDR = [...Array(7)].map((_, i) => [Math.cos(((i * 51 + 18) * Math.PI) / 180) * 8, Math.sin(((i * 51 + 18) * Math.PI) / 180) * 7 - 3]);
+export const Peo = ({ x, y, k, pal }) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`}>
+    {[-1, 1].map((d) => <path key={d} d={LEAF} fill={pal.t} transform={`translate(${d * 6} 14) rotate(${d * 62}) scale(.55)`} />)}
+    <circle r="17" fill={pal.c} />
+    {RUFF.map(([cx, cy], i) => <circle key={i} cx={cx} cy={cy} r="9.5" fill={i % 3 ? pal.b : pal.c} />)}
+    <circle cy="-2" r="14" fill={pal.b} />
+    {MIDR.map(([cx, cy], i) => <circle key={`m${i}`} cx={cx} cy={cy} r="6.5" fill={pal.a} />)}
+    <circle cy="-4" r="8" fill={pal.a} />
+    <path d="M-10 -1q6 -9 13 -6M-3 4q7 -1 10 -7M-6 -10q5 -3 10 1" stroke={pal.b} strokeWidth="1.6" fill="none" strokeLinecap="round" opacity=".85" />
+  </g>
+);
+const PEONY_LEAVES = [[-30, 0, -74, 1.15], [30, 0, 74, 1.15], [-22, -4, -50, 1.25], [22, -4, 50, 1.25], [-12, -8, -26, 1.3], [12, -8, 26, 1.3], [-4, -10, -8, 1.2], [6, -10, 10, 1.15]];
+const PEONY_HEADS = [[72, 74, 0.95, 0.48], [128, 80, 1, 0.56], [100, 106, 1.12, 0.64]];
+
+function Peony({ g, pal, dead }) {
+  const k = dead ? 0.7 : 1, dark = shade(pal.t, 0.25);
+  return (
+    <>
+      {PEONY_HEADS.map(([x, H, , d], i) => {
+        const s = seg(g, d - 0.3, d + 0.1);
+        return s > 0 && <path key={`s${i}`} d={`M100 ${Y}Q${(100 + x) / 2} ${Y - H * 0.4 * s} ${100 + (x - 100) * s} ${Y - H * s}`} stroke={pal.t} strokeWidth="3" fill="none" strokeLinecap="round" />;
+      })}
+      {PEONY_LEAVES.map(([x, y, r, sc], i) => {
+        const s = seg(g, 0.05 + i * 0.03, 0.5 + i * 0.03) * (dead ? 0.8 : 1);
+        return s > 0 && leaf(i, 100 + x, Y + y, r, sc * s, i % 2 ? pal.t : dark);
+      })}
+      <Sprout y={Y - 4} g={g} fill={pal.t} o={1 - seg(g, 0.2, 0.4)} />
+      <g className="leaf-breathe">
+        {PEONY_HEADS.map(([x, H, sc, d], i) => {
+          const bud = seg(g, d - 0.1, d + 0.12), bl = seg(g, d + 0.08, 1) * k;
+          return (
+            <g key={i}>
+              {bud > 0 && bl < 0.4 && <circle cx={x} cy={Y - H} r={7 * bud} fill={pal.c} />}
+              {bl > 0 && <Peo x={x} y={Y - H} k={sc * bl} pal={pal} />}
+            </g>
+          );
+        })}
+      </g>
+    </>
+  );
+}
+
+// Dangling hearts: arching stems strung with little hanging hearts.
+const qp = (P, t) => { const u = 1 - t; return [u * u * P[0][0] + 2 * u * t * P[1][0] + t * t * P[2][0], u * u * P[0][1] + 2 * u * t * P[1][1] + t * t * P[2][1]]; };
+const DANGLE = [[[98, Y], [84, Y - 168], [160, Y - 108]], [[102, Y], [120, Y - 132], [44, Y - 96]]];
+export const Locket = ({ x, y, k, pal, fill }) => (
+  <g transform={`translate(${x} ${y})`}>
+    <path d={`M0 0v${4 + 4 * k}`} stroke={pal.t} strokeWidth="1.1" />
+    <g transform={`translate(0 ${4 + 11 * k}) scale(${0.2 * k})`}>
+      <path d={HEART} fill={fill || pal.b} />
+      <path d={HEART} fill={pal.a} transform="translate(-14 -18) scale(.38)" opacity=".8" />
+      <ellipse cy="46" rx="10" ry="15" fill={pal.x} />
+    </g>
+  </g>
+);
+export function hearts(P, n, pal, grow = () => 1, fill) {
+  return [...Array(n)].map((_, j) => {
+    const t = 0.36 + (0.6 * j) / (n - 1), [x, y] = qp(P, t), k = grow(j) * (1 - j * 0.06);
+    return k > 0 && <Locket key={j} x={x} y={y} k={k} pal={pal} fill={fill && j % 2 ? fill : undefined} />;
+  });
+}
+function Dangle({ g, pal, dead }) {
+  const dark = shade(pal.t, 0.25);
+  return (
+    <>
+      {[-64, -40, -18, 18, 40, 64].map((r, i) => {
+        const s = seg(g, 0.05 + i * 0.03, 0.45 + i * 0.03) * (dead ? 0.8 : 1);
+        return s > 0 && leaf(i, 100 + r * 0.18, Y, r, 1.05 * s, i % 2 ? pal.t : dark);
+      })}
+      <Sprout y={Y - 4} g={g} fill={pal.t} o={1 - seg(g, 0.2, 0.4)} />
+      {DANGLE.map((A, i) => {
+        const s = seg(g, 0.08 + i * 0.1, 0.7 + i * 0.1);
+        if (s <= 0) return null;
+        const P = A.map(([x, y]) => [A[0][0] + (x - A[0][0]) * s, Y + (y - Y) * s]);
+        return (
+          <g key={i}>
+            <path d={`M${P[0][0]} ${P[0][1]}Q${P[1][0]} ${P[1][1]} ${P[2][0]} ${P[2][1]}`} stroke={pal.t} strokeWidth="3" fill="none" strokeLinecap="round" />
+            <g className="leaf-breathe">{hearts(P, 7 - i, pal, (j) => seg(g, 0.5 + i * 0.08 + j * 0.05, 0.75 + i * 0.05 + j * 0.035) * (dead ? 0.7 : 1))}</g>
+          </g>
+        );
+      })}
+    </>
+  );
+}
+
+// Magnolia: a bare branching tree with big upright goblet blooms at the tips.
+const MPET = 'M0 0C-8 -6 -9 -22 0 -32C9 -22 8 -6 0 0Z';
+export const Mag = ({ x, y, k, r = 0, pal }) => (
+  <g transform={`translate(${x} ${y}) rotate(${r}) scale(${k})`}>
+    {[-34, 34].map((a) => <path key={a} d={MPET} fill={pal.b} transform={`rotate(${a})`} />)}
+    <path d={MPET} fill={pal.b} transform="scale(1.06)" />
+    {[-14, 14].map((a) => <path key={`f${a}`} d={MPET} fill={pal.a} transform={`rotate(${a}) scale(.92)`} />)}
+    {[-14, 14].map((a) => <path key={`b${a}`} d="M0 0C-8 -6 -9 -13 -6 -16H6C9 -13 8 -6 0 0Z" fill={pal.c} opacity=".55" transform={`rotate(${a}) scale(.92)`} />)}
+    <path d="M-4 1C-3 5 3 5 4 1Z" fill={pal.t} />
+  </g>
+);
+// [from x, from y above ground, tip x, tip height, delay, bloom size]
+const MAG = [[100, 56, 54, 118, 0.26, 0.85], [100, 70, 78, 146, 0.3, 0.95], [100, 74, 120, 154, 0.34, 1], [100, 62, 146, 122, 0.38, 0.9], [100, 46, 158, 86, 0.44, 0.75], [100, 40, 44, 82, 0.5, 0.72]];
+const branch = (k, [x0, h0, x1, h1], s, c, w) => <path key={k} d={`M${x0} ${Y - h0}Q${x0 + (x1 - x0) * 0.3 * s} ${Y - h0 - (h1 - h0) * 0.7 * s} ${x0 + (x1 - x0) * s} ${Y - h0 - (h1 - h0) * s}`} stroke={c} strokeWidth={w} fill="none" strokeLinecap="round" />;
+function Magnolia({ g, pal, dead }) {
+  const h = 14 + 62 * seg(g, 0.03, 0.6), k = dead ? 0.65 : 1;
+  return (
+    <>
+      <Trunk g={g} h={h} pal={pal} wMax={7} />
+      {MAG.map((b, i) => { const s = seg(g, b[4], b[4] + 0.4); return s > 0 && branch(i, b, s, pal.t, 2 + 3 * s); })}
+      <Sprout y={Y - h + 2} g={g} fill={pal.b} o={1 - seg(g, 0.25, 0.45)} />
+      <g className="leaf-breathe">
+        {MAG.map(([, , x, H, d, sz], i) => {
+          const s = seg(g, d + 0.3, Math.min(1, d + 0.62)) * k;
+          return s > 0 && <Mag key={i} x={x} y={Y - H + 2} k={sz * s} r={(x - 100) * 0.25} pal={pal} />;
+        })}
+      </g>
+    </>
+  );
+}
+
+// Bonsai: a twisted little tree in a glazed pot, with cloud pads of blossom.
+export const Pad = ({ x, y, k, pal }) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`}>
+    <ellipse cy="5" rx="30" ry="11" fill={pal.c} />
+    {[[-18, -1, 13, 'b'], [18, -1, 13, 'b'], [0, -7, 16, 'b'], [-8, -11, 8, 'a'], [10, -12, 7, 'a']].map(([cx, cy, r, c], i) => <circle key={i} cx={cx} cy={cy} r={r} fill={pal[c]} />)}
+    {[[-20, 2], [-6, -2], [8, 0], [22, 3], [0, -16], [-14, -10]].map(([cx, cy], i) => <circle key={`d${i}`} cx={cx} cy={cy} r="1.9" fill={pal.x} />)}
+  </g>
+);
+const BONSAI_PADS = [[-48, -62, 0.95, 0.4], [46, -76, 0.85, 0.5], [2, -112, 1.15, 0.58]];
+function Bonsai({ g, pal, dead }) {
+  const p = seg(g, 0, 0.12), t = seg(g, 0.06, 0.6), k = dead ? 0.7 : 1, pot = dead ? '#6b5f50' : '#4a2f45', rim = dead ? '#7d705f' : '#6b4462';
+  return (
+    <>
+      <g transform={`translate(100 ${Y - 24}) scale(${0.35 + 0.65 * t})`}>
+        <path d="M0 0C-6 -20 14 -30 8 -50" stroke={pal.t} strokeWidth="13" fill="none" strokeLinecap="round" />
+        <path d="M8 -50C4 -62 -14 -66 -8 -86C-6 -96 2 -100 2 -104" stroke={pal.t} strokeWidth="9" fill="none" strokeLinecap="round" />
+        {t > 0.3 && <path d="M6 -44C-12 -46 -30 -48 -46 -56M2 -66C18 -66 32 -70 44 -70" stroke={pal.t} strokeWidth="5" fill="none" strokeLinecap="round" />}
+        <path d="M-2 -20C2 -26 6 -32 6 -40" stroke="rgba(255,255,255,.16)" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+      </g>
+      <Sprout y={Y - 26} g={g} fill={pal.b} o={1 - seg(g, 0.2, 0.4)} />
+      <g className="leaf-breathe">
+        {BONSAI_PADS.map(([x, y, sz, d], i) => {
+          const s = seg(g, d, d + 0.42) * k, m = 0.35 + 0.65 * t;
+          return s > 0 && <Pad key={i} x={100 + x * m} y={Y - 24 + y * m} k={sz * s} pal={pal} />;
+        })}
+      </g>
+      <g transform={`translate(100 ${Y}) scale(${p})`}>
+        <path d="M-44 0L-50 -22H50L44 0Z" fill={pot} />
+        <rect x="-54" y="-27" width="108" height="7" rx="3" fill={rim} />
+        <rect x="-54" y="-27" width="108" height="2.5" rx="1.2" fill="#fff" opacity=".18" />
+        <path d="M-36 -12H36" stroke={pal.b} strokeWidth="1.6" opacity=".5" strokeDasharray="5 4" />
+        <rect x="-40" y="-2" width="10" height="4" rx="1.5" fill={rim} /><rect x="30" y="-2" width="10" height="4" rx="1.5" fill={rim} />
+      </g>
+    </>
+  );
+}
+
+// Wisteria: a leafy crown with long hanging chains of lilac flowers. x = leaf green.
+export const chain = (k, x, y, len, pal) => {
+  const n = Math.max(1, Math.floor(len / 5.5));
+  return (
+    <g key={k}>
+      {[...Array(n)].map((_, j) => {
+        const f = j / n;
+        return <circle key={j} cx={x + Math.sin(j * 1.3) * 1.6} cy={y + j * 5.5} r={5.4 * (1 - f * 0.62)} fill={f < 0.3 ? pal.b : f < 0.75 ? (j % 2 ? pal.a : pal.b) : pal.c} />;
+      })}
+    </g>
+  );
+};
+const WCROWN = [[-42, 2, 20], [42, 2, 20], [-20, -8, 24], [20, -8, 24], [0, 0, 26], [-2, -20, 18]];
+const WCHAINS = [-50, -38, -26, -14, -2, 10, 22, 34, 46];
+function Wisteria({ g, pal, dead }) {
+  const h = 14 + 82 * seg(g, 0.03, 0.7), top = Y - h, s = seg(g, 0.25, 0.75) * (dead ? 0.7 : 1), L = seg(g, 0.5, 1) * (dead ? 0.5 : 1), leafy = shade(pal.x, 0.3);
+  return (
+    <>
+      <Trunk g={g} h={h} pal={pal} wMax={7} />
+      {g > 0.4 && <path d={`M100 ${top + h * 0.3}q-14 -6 -30 -14M100 ${top + h * 0.22}q14 -6 28 -12`} stroke={pal.t} strokeWidth={2 + 3 * g} fill="none" strokeLinecap="round" />}
+      <Sprout y={top + 2} g={g} fill={pal.x} o={1 - seg(g, 0.25, 0.45)} />
+      {s > 0 && (
+        <g transform={`translate(100 ${top - 6})`}>
+          <g className="leaf-breathe">
+            {WCROWN.map(([x, y, r], i) => <circle key={i} cx={x * s} cy={y * s} r={r * s} fill={i % 2 ? pal.x : leafy} />)}
+            {L > 0 && WCHAINS.map((x, i) => chain(i, x * s, 12 * s, (30 + ((i * 29) % 26)) * L, pal))}
+          </g>
+        </g>
+      )}
+    </>
+  );
+}
+
+// Hydrangea: a broad-leaved bush with big domed heads made of tiny four-petal florets.
+const FLORETS = [[0, 0], ...[...Array(6)].map((_, i) => [Math.cos((i * Math.PI) / 3) * 8.5, Math.sin((i * Math.PI) / 3) * 8.5]), ...[...Array(11)].map((_, i) => [Math.cos(((i + 0.5) * 2 * Math.PI) / 11) * 16.5, Math.sin(((i + 0.5) * 2 * Math.PI) / 11) * 15])];
+export const Mop = ({ x, y, k, pal }) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`}>
+    <circle r="23" fill={pal.c} />
+    {FLORETS.map(([fx, fy], i) => (
+      <g key={i} transform={`translate(${fx} ${fy - 2}) rotate(${i * 23})`}>
+        {[0, 90, 180, 270].map((r) => <ellipse key={r} cy="-3.6" rx="3.3" ry="3.9" fill={i % 5 === 3 ? pal.x : i % 2 ? pal.a : pal.b} transform={`rotate(${r})`} />)}
+        <circle r="1.1" fill="#ffffff" opacity=".8" />
+      </g>
+    ))}
+  </g>
+);
+const HYD_LEAVES = [[-34, 0, -78, 1.4], [34, 0, 78, 1.4], [-24, -6, -52, 1.5], [24, -6, 52, 1.5], [-10, -10, -22, 1.5], [10, -10, 22, 1.45]];
+const HYD_HEADS = [[60, 46, 0.82, 0.5], [140, 48, 0.82, 0.56], [84, 78, 1, 0.62], [118, 82, 1.05, 0.68]];
+function Hydrangea({ g, pal, dead }) {
+  const k = dead ? 0.7 : 1, dark = shade(pal.t, 0.22);
+  return (
+    <>
+      {HYD_LEAVES.map(([x, y, r, sc], i) => {
+        const s = seg(g, 0.05 + i * 0.04, 0.5 + i * 0.04) * (dead ? 0.8 : 1);
+        return s > 0 && (
+          <g key={i} transform={`translate(${100 + x} ${Y + y}) rotate(${r}) scale(${sc * s * 0.8})`}>
+            <path d={WIDE} fill={i % 2 ? pal.t : dark} />
+            <path d="M0 -2V-34" stroke="rgba(0,0,0,.18)" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+        );
+      })}
+      <Sprout y={Y - 4} g={g} fill={pal.t} o={1 - seg(g, 0.2, 0.4)} />
+      <g className="leaf-breathe">
+        {HYD_HEADS.map(([x, H, sc, d], i) => {
+          const s = seg(g, d, Math.min(1, d + 0.36)) * k;
+          return s > 0 && <Mop key={i} x={x} y={Y - H} k={sc * s} pal={pal} />;
+        })}
+      </g>
+    </>
+  );
+}
+
+const KIND = { round: Round, pine: Pine, flower: Flower, cactus: Cactus, bamboo: Bamboo, palm: Palm, willow: Willow, shroom: Shroom, crystal: Crystal, heart: Heart, tulip: Tulip, poinsettia: Poinsettia, cane: Cane, peony: Peony, dangle: Dangle, magnolia: Magnolia, bonsai: Bonsai, wisteria: Wisteria, hydrangea: Hydrangea };
 const FALL = [[56, 0], [138, 1.4], [92, 2.6], [120, 3.7], [70, 4.6], [150, 5.6]];
 const STARS = [[48, 72, 0], [154, 62, 0.6], [100, 26, 1.2], [36, 132, 1.7], [166, 124, 0.9]];
 
@@ -501,6 +740,77 @@ const EVO = {
     };
   },
 };
+
+// Stage shapes for the second pink set and the soft-colour plants. Same rules: own palette, more of the plant.
+const petals = (pts, fill) => pts.map(([x, y, r], i) => <ellipse key={`pt${i}`} cx={x} cy={y} rx="3.4" ry="2" fill={fill} transform={`rotate(${r} ${x} ${y})`} />);
+Object.assign(EVO, {
+  peony: (e, pal) => ({
+    back: <>
+      {e > 0 && [[-46, -6, -80, 1.1], [46, -6, 80, 1.1]].map(([x, y, r, sc], i) => leaf(`e${i}`, 100 + x, Y + y, r, sc, shade(pal.t, 0.25)))}
+      {e > 0 && [[50, 118], [150, 124]].map(([x, H], i) => <g key={`s${i}`}>{stem(100, x, Y - H, pal.t, 2.5)}<Peo x={x} y={Y - H} k={0.55} pal={pal} /></g>)}
+      {e > 2 && <>{stem(100, 100, Y - 146, pal.t, 3)}<Peo x={100} y={Y - 146} k={0.85} pal={pal} /></>}
+    </>,
+    front: <>
+      {e > 1 && [[54, 40, 0.7], [148, 44, 0.66]].map(([x, H, k], i) => <Peo key={i} x={x} y={Y - H} k={k} pal={pal} />)}
+      {e > 2 && petals([[70, 220, 20], [86, 223, -30], [124, 222, 40], [138, 219, -10], [104, 224, 70]], pal.b)}
+    </>,
+  }),
+  dangle: (e, pal) => ({
+    back: <>
+      {e > 0 && (() => { const P = [[104, Y], [150, Y - 96], [180, Y - 52]]; return <g><path d={`M${P[0][0]} ${P[0][1]}Q${P[1][0]} ${P[1][1]} ${P[2][0]} ${P[2][1]}`} stroke={pal.t} strokeWidth="2.5" fill="none" strokeLinecap="round" />{hearts(P, 4, pal, () => 0.85)}</g>; })()}
+      {e > 2 && (() => { const P = [[96, Y], [58, Y - 186], [24, Y - 132]]; return <g><path d={`M${P[0][0]} ${P[0][1]}Q${P[1][0]} ${P[1][1]} ${P[2][0]} ${P[2][1]}`} stroke={pal.t} strokeWidth="2.5" fill="none" strokeLinecap="round" />{hearts(P, 6, pal, () => 0.9, pal.c)}</g>; })()}
+    </>,
+    front: <>
+      {e > 1 && (() => { const P = [[98, Y], [72, Y - 76], [36, Y - 46]]; return <g><path d={`M${P[0][0]} ${P[0][1]}Q${P[1][0]} ${P[1][1]} ${P[2][0]} ${P[2][1]}`} stroke={pal.t} strokeWidth="2.2" fill="none" strokeLinecap="round" />{hearts(P, 4, pal, () => 0.8, pal.c)}</g>; })()}
+      {e > 1 && [[-30, 1], [30, 1]].map(([r], i) => leaf(`f${i}`, 100, Y, r * 2.2, 0.8, pal.t))}
+    </>,
+  }),
+  magnolia: (e, pal) => {
+    const extra = [[100, 34, 30, 60, 0.6], [100, 30, 172, 56, 0.6], [100, 76, 100, 176, 0.8]];
+    return {
+      back: <>{extra.slice(0, e > 2 ? 3 : e > 0 ? 2 : 0).map((b, i) => <g key={i}>{branch(i, b, 1, pal.t, 3.5)}<Mag x={b[2]} y={Y - b[3] + 2} k={b[4]} r={(b[2] - 100) * 0.3} pal={pal} /></g>)}</>,
+      front: <>
+        {e > 1 && [[70, 112, 0.5, -20], [128, 126, 0.5, 18], [92, 128, 0.45, -6]].slice(0, e > 2 ? 3 : 2).map(([x, H, k, r], i) => <Mag key={i} x={x} y={Y - H} k={k} r={r} pal={pal} />)}
+        {e > 1 && petals([[66, 220, 30], [82, 223, -20], [122, 221, 60], [140, 222, -40]].slice(0, e > 2 ? 4 : 2), pal.b)}
+      </>,
+    };
+  },
+  bonsai: (e, pal) => ({
+    back: <>
+      {e > 0 && <Pad x={152} y={Y - 64} k={0.6} pal={pal} />}
+      {e > 2 && <Pad x={60} y={Y - 128} k={0.7} pal={pal} />}
+    </>,
+    front: <>
+      {e > 1 && [[78, Y - 27, 7], [118, Y - 27, 5.5], [92, Y - 26, 4]].map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={r} ry={r * 0.55} fill={i === 1 ? '#86efac' : '#a3a3a3'} opacity=".9" />)}
+      {e > 1 && petals([[56, 221, 20], [146, 222, -30], [40, 223, 50]].slice(0, e > 2 ? 3 : 2), pal.b)}
+      {e > 2 && <Pad x={128} y={Y - 98} k={0.55} pal={pal} />}
+    </>,
+  }),
+  wisteria: (e, pal) => {
+    const leafy = shade(pal.x, 0.3);
+    return {
+      back: <g transform={`translate(100 ${Y - 102})`}>
+        {e > 0 && [[-62, 8, 16], [62, 8, 16]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={leafy} />)}
+        {e > 0 && [-66, -58, 58, 66].map((x, i) => chain(`o${i}`, x, 18, 40 + (i % 2) * 12, pal))}
+        {e > 2 && [[-24, -30, 18], [24, -30, 18], [0, -40, 16]].map(([x, y, r], i) => <circle key={`t${i}`} cx={x} cy={y} r={r} fill={i === 2 ? leafy : pal.x} />)}
+      </g>,
+      front: <g transform={`translate(100 ${Y - 102})`}>
+        {e > 1 && [-44, -20, 4, 28, 52].slice(0, e > 2 ? 5 : 3).map((x, i) => chain(`f${i}`, x, 14, 62 + (i % 2) * 12, pal))}
+        {e > 2 && <g transform={`translate(-100 ${102 - Y})`}>{petals([[58, 221, 20], [76, 224, -30], [126, 222, 40], [146, 220, -15]], pal.b)}</g>}
+      </g>,
+    };
+  },
+  hydrangea: (e, pal) => ({
+    back: <>
+      {e > 0 && [[76, 104, 0.78], [126, 108, 0.8]].map(([x, H, k], i) => <Mop key={i} x={x} y={Y - H} k={k} pal={pal} />)}
+      {e > 2 && <Mop x={100} y={Y - 124} k={0.85} pal={pal} />}
+    </>,
+    front: <>
+      {e > 1 && [[40, 26, 0.6], [160, 28, 0.6]].map(([x, H, k], i) => <Mop key={i} x={x} y={Y - H} k={k} pal={pal} />)}
+      {e > 2 && [[100, 30, 0.62]].map(([x, H, k], i) => <Mop key={`c${i}`} x={x} y={Y - H} k={k} pal={pal} />)}
+    </>,
+  }),
+});
 
 const SPARKS = [[52, 96, 0], [150, 82, 0.7], [100, 30, 1.3], [38, 150, 0.4], [164, 142, 1.1], [70, 54, 1.8]];
 const BUDS = [[64, 223, 1], [138, 225, 0.9], [80, 230, 0.75], [124, 230, 0.8], [48, 228, 0.65], [154, 229, 0.7]];
