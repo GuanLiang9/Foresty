@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Trophy, Copy, LogOut, Users, Check, X, ChevronRight } from 'lucide-react';
+import { Trophy, Copy, LogOut, Users, Check, X, ChevronRight, Heart } from 'lucide-react';
 import { toast, input } from '../components/ui';
 import { RaceBars } from '../components/Charts';
 import Compete from './Compete';
+import Couple, { pendingPair } from './Couple';
 import { useAccount, signIn, signUp } from '../lib/auth';
 import FriendGrove from '../components/FriendGrove';
 import { signOutSynced, pushIfChanged } from '../lib/sync';
@@ -97,7 +98,7 @@ function Friends() {
 }
 
 export default function Ranks() {
-  const acc = useAccount(), [view, setView] = useState('compete');
+  const acc = useAccount(), [view, setView] = useState(() => (pendingPair() ? 'couple' : 'compete'));
   return (
     <div className="no-scrollbar h-full overflow-y-auto px-5 pb-32 pt-[calc(env(safe-area-inset-top)+14px)]">
       <div className="flex items-center justify-between">
@@ -109,12 +110,12 @@ export default function Ranks() {
       {acc.status === 'out' && <SignInForm />}
       {acc.status === 'in' && (
         <>
-          <div className="mt-5 grid grid-cols-2 rounded-full bg-white/[.06] p-1 text-sm">
-            {[['compete', 'Compete', Trophy], ['friends', 'Friends', Users]].map(([k, l, Icon]) => (
+          <div className="mt-5 grid grid-cols-3 rounded-full bg-white/[.06] p-1 text-sm">
+            {[['compete', 'Compete', Trophy], ['friends', 'Friends', Users], ['couple', 'Us', Heart]].map(([k, l, Icon]) => (
               <button key={k} onClick={() => setView(k)} className={`flex h-10 items-center justify-center gap-2 rounded-full font-medium transition-colors ${view === k ? 'bg-white/15 text-white' : 'text-white/45'}`}><Icon size={15} />{l}</button>
             ))}
           </div>
-          {view === 'friends' ? <Friends /> : <Compete />}
+          {view === 'friends' ? <Friends /> : view === 'couple' ? <Couple /> : <Compete />}
         </>
       )}
     </div>
