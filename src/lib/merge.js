@@ -9,8 +9,10 @@
 //  - coins, boosts, shield count: counters. Merged as  cloud + (what this device changed since it last synced).
 //  - settings, selected plant, wish: last writer wins (by the time of the last change).
 //  - daily quests: the newer day wins; the same day unions what was claimed.
+//  - surprise seeds: the pouch is a UNION by seed id, minus seeds planted anywhere ("seedsUsed", also a union).
 // An empty side can never wipe a non-empty one: unions keep everything, and a fresh device has changed nothing (delta 0).
 import { SP, SOUNDS, FREE_SOUNDS, MAX_SHIELDS } from '../data.js';
+import { validSeed, MAX_SEEDS, MAX_USED } from './seeds.js';
 
 export const MAX_SESSIONS = 20000;
 export const MAX_TOMBS = 2000;
@@ -34,6 +36,7 @@ export function toDoc(s) {
     ach: s.ach, claims: s.claims, frozen: s.frozen, quests: s.quests,
     prefs: { at: s.prefsAt || 0, settings: s.settings, selected: s.selected, wish: s.wish },
     onboarded: !!s.onboarded,
+    seeds: arr(s.seeds), seedsUsed: arr(s.seedsUsed),
   };
 }
 
@@ -85,6 +88,11 @@ export function mergeDocs(localDoc, cloudDoc, base = {}) {
   if (!out.owned.includes(out.prefs.selected)) out.prefs.selected = out.owned.includes(lp.selected) ? lp.selected : 'oak';
   if (out.prefs.wish && (!SP[out.prefs.wish] || SP[out.prefs.wish].exclusive || out.owned.includes(out.prefs.wish))) out.prefs.wish = null;
   out.onboarded = !!(L.onboarded || c.onboarded);
+
+  out.seedsUsed = uniq([...arr(c.seedsUsed), ...arr(L.seedsUsed)].filter((x) => typeof x === 'string')).slice(-MAX_USED);
+  const used = new Set(out.seedsUsed), pouch = new Map();
+  for (const x of [...arr(c.seeds), ...arr(L.seeds)]) if (validSeed(x, SP) && !used.has(x.id) && !pouch.has(x.id)) pouch.set(x.id, x);
+  out.seeds = [...pouch.values()].sort((a, b) => num(a.at) - num(b.at)).slice(-MAX_SEEDS);
   return out;
 }
 
@@ -98,5 +106,6 @@ export function applyDoc(s, d) {
     ach: d.ach, claims: d.claims, frozen: d.frozen, quests: d.quests,
     settings: { ...s.settings, ...d.prefs.settings }, selected: d.prefs.selected, wish: d.prefs.wish, prefsAt: d.prefs.at,
     onboarded: d.onboarded || s.onboarded,
+    seeds: d.seeds || [], seedsUsed: d.seedsUsed || [],
   };
 }
