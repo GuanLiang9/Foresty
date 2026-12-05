@@ -157,3 +157,8 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @media (prefers-reduced-motion: reduce) { .wx-rain { display: none; } }
 /* decorating: items being edited take touches instead of scrolling the page */
 .garden-edit .garden-item { touch-action: none; cursor: grab; }
+
+/* A love note that just arrived from your partner glows for a moment. */
+@keyframes note-glow { 0% { box-shadow: 0 0 0 0 rgba(249, 168, 212, 0); transform: scale(.97); } 15% { box-shadow: 0 0 0 2px rgba(249, 168, 212, .7), 0 0 24px rgba(244, 114, 182, .45); transform: scale(1.02); } 100% { box-shadow: 0 0 0 1px rgba(249, 168, 212, .25), 0 0 0 rgba(244, 114, 182, 0); transform: scale(1); } }
+.note-fresh { animation: note-glow 2.4s cubic-bezier(.2, .8, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .note-fresh { animation: none; box-shadow: 0 0 0 1px rgba(249, 168, 212, .5); } }

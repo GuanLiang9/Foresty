@@ -1,6 +1,8 @@
 // /api/couple?op=... — a shared grove for two players.
 //
 //   GET  op=get&tz=-480          → { status: 'none' } | { status: 'waiting', code } | { status: 'paired', ... } (see below)
+//   GET  op=pulse                → { status, v, note, gift, from, text }: a cheap "has anything changed?" check, polled
+//                                  every few seconds while the Us tab is open (see src/lib/couplePulse.js). One query.
 //   POST op=create               → make (or return) my invite code
 //   POST op=join   {code}        → pair with the owner of an invite code
 //   POST op=leave                → unpair: deletes the couple and everything shared (garden notes, gifts). Own groves are untouched.
@@ -73,6 +75,34 @@ async function overview(sql, c, uid, tz) {
   };
 }
 
+// Live updates. Vercel functions can't keep a WebSocket open, so the app polls this every few seconds while the Us
+// tab is on screen (and slowly elsewhere, for the unread dot). It is one indexed query that returns a short version
+// string; the app only fetches the full grove (op=get) when the version changes.
+//   v     changes when anyone joins, writes or deletes a note, sends or opens a gift, or either partner finishes a session
+//   note  id of the partner's newest note, gift id of the newest gift to me: the app compares them to what it has
+//         shown, for the unread dot. from/text: partner name and newest note, for a toast on another tab.
+async function pulse(sql, uid) {
+  const [r] = await sql`
+    select c.paired_at is not null as paired,
+      (select count(*)::int from couple_members x where x.couple_id = c.id) as members,
+      (select concat(count(*), '.', coalesce(max(n.id), 0)) from couple_notes n where n.couple_id = c.id) as notes,
+      (select concat(count(*), '.', count(g.opened_at), '.', coalesce(max(g.id), 0)) from couple_gifts g where g.couple_id = c.id) as gifts,
+      (select coalesce(max(g.id), 0)::text from couple_gifts g where g.couple_id = c.id and g.to_id = ${uid}) as gift,
+      (select max(l.t) from couple_members x cross join lateral (
+        select max(f.ended_at) as t from focus_sessions f where f.user_id = x.user_id) l where x.couple_id = c.id) as focus,
+      pn.id::text as note, pn.body as text, pp.display_name as from
+    from couple_members m join couples c on c.id = m.couple_id
+    left join couple_members pm on pm.couple_id = c.id and pm.user_id <> ${uid}
+    left join profiles pp on pp.user_id = pm.user_id
+    left join lateral (select n.id, n.body from couple_notes n where n.couple_id = c.id and n.author_id = pm.user_id
+      order by n.id desc limit 1) pn on true
+    where m.user_id = ${uid}`;
+  if (!r) return { status: 'none', v: 'none' };
+  const status = r.paired && r.members > 1 ? 'paired' : 'waiting';
+  const focus = r.focus ? new Date(r.focus).getTime() : 0;
+  return { status, v: [status, r.members, r.notes, r.gifts, focus].join(':'), note: r.note || '0', gift: r.gift, from: r.from || '', text: r.text || '' };
+}
+
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   res.setHeader('Cache-Control', 'no-store');
@@ -87,6 +117,8 @@ export default async function handler(req, res) {
   try {
     await schema;
     const sql = getSql();
+
+    if (req.method === 'GET' && op === 'pulse') return res.status(200).json(await pulse(sql, user.id));
 
     if (req.method === 'GET' && op === 'get') {
       const c = await myCouple(sql, user.id);

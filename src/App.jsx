@@ -9,6 +9,7 @@ import { useStore, getState, set, setSetting, rollover, exportData, importData, 
 import Focus from './screens/Focus';
 import { refreshAccount, useAccount } from './lib/auth';
 import { syncSessions, syncGame, pushIfChanged, useSyncStatus } from './lib/sync';
+import { startPulse, stopPulse, usePulse } from './lib/couplePulse';
 import { rollQueuedSeeds } from './lib/seedRoll';
 
 // Code splitting: the app opens on Focus, so only that screen is in the first download. The other tabs are
@@ -141,6 +142,10 @@ export default function App() {
     return () => removeEventListener('online', rollQueuedSeeds);
   }, [acc.status, s.seedQueue.length]);
 
+  // Live couple updates (notes, cheers, gifts): a tiny check every 30 s while the app is open, every 4 s on the Us tab.
+  useEffect(() => { if (acc.status !== 'in') return; startPulse(); return stopPulse; }, [acc.status, acc.user?.id]);
+  const pulse = usePulse();
+
   // Cloud sync of the whole grove: pull + merge on sign-in and whenever the app comes back to the front,
   // upload a few seconds after each change, and look for changes from other devices once a minute.
   const sync = useSyncStatus();
@@ -199,6 +204,7 @@ export default function App() {
           {TABS.map(([id, label, Icon]) => (
             <button key={id} onClick={() => { setTab(id); haptic(5); }} className={`relative z-10 flex h-12 flex-col items-center justify-center gap-0.5 transition-colors ${cur === id ? 'text-emerald-300' : 'text-white/40'}`}>
               <Icon size={19} strokeWidth={cur === id ? 2.4 : 2} /><span className="text-[10px] font-medium">{label}</span>
+              {id === 'ranks' && pulse.unread && cur !== 'ranks' && <span aria-hidden="true" data-unread className="absolute right-[calc(50%-17px)] top-2 h-2 w-2 rounded-full bg-pink-400 ring-2 ring-pink-400/30" />}
             </button>
           ))}
         </nav>

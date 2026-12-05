@@ -135,3 +135,45 @@ test('pair with a code, strict privacy, gifts, notes, unpair', async () => {
   const again = (await C('ben', 'create', {})).body.code;
   assert.equal((await C('ann', 'join', { code: again })).status, 200);
 });
+
+test('pulse: a cheap version that changes on every shared event, private to the pair', async () => {
+  const P = async (u) => (await C(u, 'pulse')).body;
+  assert.equal((await call('couple', { user: null, query: { op: 'pulse' } })).status, 401);
+  assert.deepEqual(await P('pia'), { status: 'none', v: 'none' });
+  const { body: { code } } = await C('pia', 'create', {});
+  const w = await P('pia');
+  assert.equal(w.status, 'waiting');
+  await C('quin', 'join', { code });
+  const v0 = await P('pia');
+  assert.equal(v0.status, 'paired'); assert.notEqual(v0.v, w.v, 'partner joining changes it');
+  assert.equal(v0.v, (await P('quin')).v, 'both sides see the same version');
+  assert.equal(v0.from, 'quin'); assert.equal(v0.note, '0');
+
+  // Quin writes: Pia's version moves and her pulse names Quin's newest note (for the dot and toast).
+  const n = (await C('quin', 'note', { tree: 'us', text: 'miss you' })).body.note;
+  const v1 = await P('pia');
+  assert.notEqual(v1.v, v0.v); assert.equal(v1.note, n.id); assert.equal(v1.text, 'miss you');
+  assert.equal((await P('quin')).note, '0', 'my own notes are never "new" for me');
+  assert.equal((await P('pia')).v, v1.v, 'stable when nothing happens');
+
+  // A deleted note, a gift, an opened gift, a finished session: each changes it.
+  await C('quin', 'unnote', { id: n.id });
+  const v2 = await P('pia'); assert.notEqual(v2.v, v1.v);
+  await call('state', { user: 'quin', method: 'PUT', body: { data: doc(['oak', 'sakura']), baseVersion: 0 } });
+  const g = (await C('quin', 'gift', { species: 'sakura' })).body;
+  const v3 = await P('pia'); assert.notEqual(v3.v, v2.v); assert.equal(v3.gift, g.id);
+  await C('pia', 'open', { id: g.id });
+  const v4 = await P('pia'); assert.notEqual(v4.v, v3.v);
+  await sql`insert into focus_sessions (user_id, client_id, species, started_at, ended_at, seconds)
+    values ('quin', 'q1', 'oak', ${new Date(Date.now() - 1600e3).toISOString()}, ${new Date().toISOString()}, 1500)`;
+  assert.notEqual((await P('pia')).v, v4.v, 'partner finishing a session updates their week live');
+
+  // Someone else's activity never touches this pair's version, and they learn nothing about it.
+  const before = (await P('pia')).v;
+  const other = (await C('ray', 'create', {})).body.code; await C('sol', 'join', { code: other });
+  await C('sol', 'note', { tree: 'us', text: 'hey' });
+  assert.equal((await P('pia')).v, before);
+  const r = await P('ray');
+  assert.equal(r.from, 'sol'); assert.equal(r.text, 'hey');
+  assert.equal(JSON.stringify(r).includes('quin'), false);
+});
