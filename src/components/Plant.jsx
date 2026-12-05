@@ -379,55 +379,161 @@ const KIND = { round: Round, pine: Pine, flower: Flower, cactus: Cactus, bamboo:
 const FALL = [[56, 0], [138, 1.4], [92, 2.6], [120, 3.7], [70, 4.6], [150, 5.6]];
 const STARS = [[48, 72, 0], [154, 62, 0.6], [100, 26, 1.2], [36, 132, 1.7], [166, 124, 0.9]];
 
-// Evolution stages (see lib/evolution.js). Stage 0 draws nothing extra, so a plant never looks plainer than it
-// used to. Later stages add a halo, sparkles, ground blossoms and (Ancient) orbiting light, all tinted from the
-// species' own palette: a pink plant stays pink at every stage.
+// Evolution stages (see lib/evolution.js). Stage 0 is the plant exactly as it always looked. Each later stage
+// changes the plant itself (fuller canopy, more blooms, extra stems, tiers, caps or shards) in the species' own
+// palette, plus a light touch of effects: a soft glow, then a few sparkles, then (Ancient, big view only) rays.
+// A pink plant stays pink at every stage.
 const hex = (c) => { const h = c.replace('#', ''); const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)); };
 export const tint = (c, w) => `#${hex(c).map((v) => Math.round(v + (255 - v) * w).toString(16).padStart(2, '0')).join('')}`;
 export const glowOf = (sp, golden) => (golden ? GOLD.b : sp.glow || sp.pal.b);
-const SPARKS = [[52, 96, 0], [150, 82, 0.7], [100, 34, 1.3], [38, 150, 0.4], [164, 142, 1.1], [70, 54, 1.8], [134, 48, 0.2], [28, 106, 1.5], [174, 104, 0.9]];
-const BUDS = [[64, 223, 1], [138, 225, 0.9], [80, 230, 0.75], [124, 230, 0.8], [48, 228, 0.65], [154, 229, 0.7]];
-const MOTES = [[70, 0], [96, 1.6], [128, 3.1], [84, 4.4], [114, 5.5]];
 
+const Bud = ({ x, y, k = 1, fill, mid = '#fef3c7' }) => (
+  <g transform={`translate(${x} ${y}) scale(${k})`}>
+    {[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-3.6" rx="2.8" ry="3.8" fill={fill} transform={`rotate(${r})`} />)}
+    <circle r="1.9" fill={mid} />
+  </g>
+);
+const tri = (x, y, hw, h, fill, sw = 6) => <path d={`M${x - hw} ${y}L${x} ${y - h}L${x + hw} ${y}Z`} fill={fill} stroke={fill} strokeWidth={sw} strokeLinejoin="round" />;
+const stem = (x0, x1, top, c, w = 3.5) => <path d={`M${x0} ${Y}Q${(x0 + x1) / 2} ${(Y + top) / 2} ${x1} ${top}`} stroke={c} strokeWidth={w} fill="none" strokeLinecap="round" />;
+
+// Shape changes per plant kind. back = drawn behind the plant, front = in front. e = stage (1..3).
+const EVO = {
+  round: (e, pal, bl) => ({
+    back: <g transform="translate(100 102)">
+      {e > 0 && [[-48, 16, 21], [48, 18, 21]].map(([x, y, r], i) => <circle key={i} cx={x} cy={y} r={r} fill={pal.c} />)}
+      {e > 2 && [[0, -48, 26, 'b'], [-30, -38, 18, 'a'], [32, -36, 17, 'a']].map(([x, y, r, c], i) => <circle key={`t${i}`} cx={x} cy={y} r={r} fill={pal[c]} />)}
+    </g>,
+    front: <g transform="translate(100 102)">
+      {e > 0 && [[-46, 8, 9, 'b'], [46, 10, 9, 'b']].map(([x, y, r, c], i) => <circle key={i} cx={x} cy={y} r={r} fill={pal[c]} opacity=".9" />)}
+      {e > 1 && [[-38, 20], [-14, -30], [20, -38], [40, 0], [-2, 22], [28, 26], [-28, -10]].slice(0, e > 2 ? 7 : 4).map(([x, y], i) => <Bud key={`b${i}`} x={x} y={y} k={1.1} fill={i % 2 ? bl : tint(bl, 0.45)} />)}
+      {e > 2 && [[-34, 30], [36, 34], [-6, 40]].map(([x, y], i) => <g key={`h${i}`}><path d={`M${x} ${y - 10}v12`} stroke={pal.t} strokeWidth="1.4" /><Bud x={x} y={y + 4} k={0.9} fill={tint(bl, 0.3)} /></g>)}
+    </g>,
+  }),
+  pine: (e, pal, bl) => ({
+    back: <>
+      {e > 0 && <>{tri(66, 196, 16, 30, pal.c)}{tri(134, 196, 16, 30, pal.c)}</>}
+      {e > 2 && tri(100, 66, 15, 26, pal.a, 5)}
+    </>,
+    front: <>
+      {e > 1 && [[78, 146], [122, 140], [88, 118], [112, 112], [96, 92], [106, 162], [84, 170]].slice(0, e > 2 ? 7 : 4).map(([x, y], i) => <circle key={i} cx={x} cy={y} r="4" fill={i % 2 ? tint(bl, 0.35) : pal.x} />)}
+      {e > 2 && <path d={STAR} fill={tint(bl, 0.55)} stroke={bl} strokeWidth="1.2" strokeLinejoin="round" transform="translate(100 38) scale(.8)" />}
+    </>,
+  }),
+  flower: (e, pal) => ({
+    back: <>
+      {e > 0 && <g transform="translate(100 98)">{[...Array(16)].map((_, i) => <ellipse key={i} cy="-33" rx="7" ry="15" fill={pal.b} opacity=".85" transform={`rotate(${(i * 360) / 16 + 11})`} />)}</g>}
+      {e > 1 && stem(100, 70, 150, pal.t, 3)}
+      {e > 2 && stem(100, 134, 166, pal.t, 3)}
+    </>,
+    front: <>
+      {e > 1 && <g transform="translate(70 150) scale(.36)">{[...Array(12)].map((_, i) => <ellipse key={i} cy="-25" rx="8.5" ry="17" fill={i % 2 ? pal.a : pal.b} transform={`rotate(${i * 30})`} />)}<circle r="15" fill={pal.x} /></g>}
+      {e > 2 && <g transform="translate(134 166) scale(.3)">{[...Array(12)].map((_, i) => <ellipse key={i} cy="-25" rx="8.5" ry="17" fill={i % 2 ? pal.a : pal.b} transform={`rotate(${i * 30})`} />)}<circle r="15" fill={pal.x} /></g>}
+    </>,
+  }),
+  tulip: (e, pal) => {
+    const cups = [[66, 152, pal.b, 0.8], [134, 146, pal.a, 0.85], [50, 176, pal.a, 0.65], [150, 172, pal.b, 0.7]].slice(0, e > 2 ? 4 : e > 0 ? 2 : 0);
+    return {
+      back: <>{cups.map(([x, y], i) => <g key={i}>{stem(100 + (x < 100 ? -6 : 6), x, y, pal.t, 3)}</g>)}
+        {e > 1 && [[-1, 54, 84], [1, 52, 116]].map(([dir, H, x], i) => <path key={`l${i}`} d="M0 0C-6 -20 -4 -50 6 -70C4 -40 9 -20 11 0Z" fill={pal.c} opacity=".9" transform={`translate(${x} ${Y}) scale(${dir} ${H / 70})`} />)}</>,
+      front: <>{cups.map(([x, y, f, k], i) => <g key={i} transform={`translate(${x} ${y + 2}) scale(${k})`}><path d={CUP} fill={f} /><path d="M0 -27L4.5 -16L9 -25C12 -18 12 -8 9 0C4 4 -2 4 -4 2Z" fill={pal.x} opacity=".55" /></g>)}
+        {e > 1 && [[72, 218], [128, 219], [92, 221]].map(([x, y], i) => <Bud key={`b${i}`} x={x} y={y} k={0.8} fill={i % 2 ? pal.a : pal.b} />)}</>,
+    };
+  },
+  cactus: (e, pal) => ({
+    back: <>
+      {e > 0 && <path d={`M${100 - 17} ${Y - 92}h-16q-7 0 -7 -7v-18`} stroke={pal.b} strokeWidth="11" fill="none" strokeLinecap="round" strokeLinejoin="round" />}
+      {e > 2 && <g><path d={`M${150 - 11} ${Y}V${Y - 38}A11 11 0 0 1 ${150 + 11} ${Y - 38}V${Y}Z`} fill={pal.b} /><path d={`M${150 + 2} ${Y - 46}A11 11 0 0 1 ${150 + 11} ${Y - 38}V${Y}H${150 + 2}Z`} fill={pal.c} opacity=".45" /><path d={`M139 ${Y - 22}h-6q-4 0 -4 -4v-8`} stroke={pal.b} strokeWidth="7" fill="none" strokeLinecap="round" /></g>}
+    </>,
+    front: <>
+      {e > 1 && [[60, 127], [140, 116], [60, 98]].slice(0, e > 2 ? 3 : 2).map(([x, y], i) => <g key={i} transform={`translate(${x} ${y}) scale(.7)`}>{[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-7" rx="4.5" ry="7" fill={pal.x} transform={`rotate(${r})`} />)}<circle r="3.4" fill="#fde68a" /></g>)}
+      {e > 2 && [[86, 106], [114, 104]].map(([x, y], i) => <g key={`c${i}`} transform={`translate(${x} ${y}) scale(.6)`}>{[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-7" rx="4.5" ry="7" fill={pal.x} transform={`rotate(${r})`} />)}<circle r="3.4" fill="#fde68a" /></g>)}
+      {e > 2 && <g transform={`translate(150 ${Y - 49}) scale(.55)`}>{[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-7" rx="4.5" ry="7" fill={pal.x} transform={`rotate(${r})`} />)}</g>}
+    </>,
+  }),
+  bamboo: (e, pal) => {
+    const extra = [[70, 104], [132, 140], [56, 70]].slice(0, e);
+    return {
+      back: <>{extra.map(([x, H], i) => <g key={i}><rect x={x - 4} y={Y - H} width="8" height={H} rx="3" fill={i % 2 ? pal.t : pal.b} opacity=".95" />{[...Array(Math.floor(H / 26))].map((_, j) => <rect key={j} x={x - 5} y={Y - (j + 1) * 26} width="10" height="2.4" rx="1.2" fill={pal.c} />)}</g>)}</>,
+      front: <>{extra.map(([x, H], i) => [0, 1].map((j) => <path key={`${i}${j}`} d="M0 0C8 -10 24 -10 30 -4C22 2 8 3 0 0Z" fill={pal.a} transform={`translate(${x} ${Y - H + 6 + j * 20}) scale(${j ? -0.8 : 0.8} .8) rotate(-18)`} />))}
+        {e > 2 && [[102, 40], [86, 70]].map(([x, y], i) => <path key={`t${i}`} d="M0 0C8 -10 24 -10 30 -4C22 2 8 3 0 0Z" fill={pal.a} transform={`translate(${x} ${y}) scale(${i ? -1 : 1} 1) rotate(-30)`} />)}</>,
+    };
+  },
+  palm: (e, pal) => ({
+    back: <>
+      {e > 0 && [1, -1].map((d) => <path key={d} d="M0 0Q30 -26 68 8Q30 -8 0 0Z" fill={pal.c} stroke={pal.c} strokeWidth="5" strokeLinejoin="round" transform={`translate(112 94) scale(${d * 0.95} .95) rotate(-108)`} />)}
+      {e > 2 && <><path d={`M60 ${Y}Q56 ${Y - 30} 62 ${Y - 52}`} stroke={pal.t} strokeWidth="5" fill="none" strokeLinecap="round" />{[1, -1].map((d) => [-10, -50].map((r) => <path key={`${d}${r}`} d="M0 0Q30 -26 68 8Q30 -8 0 0Z" fill={pal.b} transform={`translate(62 ${Y - 52}) scale(${d * 0.42} .42) rotate(${r})`} />))}</>}
+    </>,
+    front: <>{e > 1 && [[104, 104], [120, 104], [112, 108]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5" fill={pal.x} />)}</>,
+  }),
+  willow: (e, pal, bl) => ({
+    back: <g transform="translate(100 102)">
+      {e > 0 && [-62, -56, 56, 62].map((x, i) => <path key={i} d={`M${x} -2q${i % 2 ? 3 : -3} 26 0 ${54 + (i % 2) * 10}`} stroke={i % 2 ? pal.a : pal.c} strokeWidth="5" fill="none" strokeLinecap="round" />)}
+      {e > 2 && <ellipse cy="-34" rx="36" ry="18" fill={pal.a} />}
+    </g>,
+    front: <g transform="translate(100 102)">
+      {e > 1 && [[-46, 34], [-22, 44], [2, 38], [26, 46], [48, 30], [-34, 56], [14, 58]].slice(0, e > 2 ? 7 : 4).map(([x, y], i) => <Bud key={i} x={x} y={y} k={0.95} fill={i % 2 ? tint(bl, 0.4) : bl} />)}
+    </g>,
+  }),
+  shroom: (e, pal) => ({
+    back: <>{e > 0 && cap(42, 0.32, pal)}{e > 1 && cap(162, 0.36, pal)}</>,
+    front: <>{e > 2 && cap(80, 0.26, pal)}{e > 2 && cap(122, 0.22, pal)}</>,
+  }),
+  crystal: (e, pal) => ({
+    back: <>{e > 0 && shard('e1', 58, -64, 0.7, 50, 10, pal)}{e > 1 && shard('e2', 144, 62, 0.75, 54, 10, pal)}</>,
+    front: <>{e > 1 && shard('e4', 90, -8, 0.4, 60, 9, pal)}{e > 2 && shard('e3', 126, 20, 0.55, 140, 16, pal)}</>,
+  }),
+  heart: (e, pal, bl) => ({
+    back: <>{e > 0 && [[56, 120, 0.36], [144, 116, 0.36]].map(([x, y, k], i) => <path key={i} d={HEART} fill={pal.b} transform={`translate(${x} ${y}) scale(${k})`} />)}</>,
+    front: <>
+      {e > 1 && [[70, 140], [100, 150], [130, 138]].map(([x, y], i) => <g key={i}><path d={`M${x} ${y - 14}v10`} stroke={pal.t} strokeWidth="1.2" /><path d={HEART} fill={i % 2 ? pal.x : tint(bl, 0.3)} transform={`translate(${x} ${y}) scale(.12)`} /></g>)}
+      {e > 2 && [[84, 52, 0.16], [100, 44, 0.2], [116, 52, 0.16]].map(([x, y, k], i) => <path key={`c${i}`} d={HEART} fill={i === 1 ? pal.c : pal.b} transform={`translate(${x} ${y}) scale(${k})`} />)}
+    </>,
+  }),
+  poinsettia: (e, pal) => ({
+    back: <>{e > 0 && <g transform="translate(100 142)">{[...Array(8)].map((_, i) => <path key={i} d={BRACT} fill={pal.c} transform={`rotate(${i * 45}) scale(1.25)`} />)}</g>}</>,
+    front: <>{[[62, 186, 0.42], [140, 182, 0.38]].slice(0, e > 2 ? 2 : e > 1 ? 1 : 0).map(([x, y, k], i) => <g key={i} transform={`translate(${x} ${y}) scale(${k})`}>{[...Array(8)].map((_, j) => <path key={j} d={BRACT} fill={pal.b} transform={`rotate(${j * 45 + 22})`} />)}<circle r="4" fill={pal.x} /></g>)}</>,
+  }),
+  cane: (e, pal) => {
+    const c = (x, h, r, k) => { const d = `M${x} ${Y}V${Y - h}a${r} ${r} 0 0 1 ${2 * r} 0v${r * 0.5}`; return <g key={k}><path d={d} stroke={pal.a} strokeWidth="9" fill="none" strokeLinecap="round" /><path d={d} stroke={pal.b} strokeWidth="9" fill="none" strokeDasharray="5 7" /></g>; };
+    return {
+      back: <>{e > 0 && c(118, 84, 13, 1)}{e > 2 && c(70, 64, 11, 2)}</>,
+      front: <>{e > 1 && [[112, 196], [88, 204]].map(([x, y], i) => <g key={i} transform={`translate(${x} ${y})`}><path d="M0 0C-8 -4 -20 2 -24 -6C-16 -12 -6 -8 0 0Z" fill={pal.c} /><path d="M0 0C8 -4 20 2 24 -6C16 -12 6 -8 0 0Z" fill={pal.c} /><circle r="3.5" fill={pal.x} /></g>)}</>,
+    };
+  },
+};
+
+const SPARKS = [[52, 96, 0], [150, 82, 0.7], [100, 30, 1.3], [38, 150, 0.4], [164, 142, 1.1], [70, 54, 1.8]];
+const BUDS = [[64, 223, 1], [138, 225, 0.9], [80, 230, 0.75], [124, 230, 0.8], [48, 228, 0.65], [154, 229, 0.7]];
+
+// Light effects, kept small: glow (Flourishing), + 3 sparkles and ground blossoms (Radiant),
+// + more of both, pulse and rays on the big single-plant view only (Ancient).
 function Aura({ stage, glow, uid, lite }) {
-  const r = [0, 82, 98, 114][stage], o = [0, 0.42, 0.58, 0.72][stage], light = tint(glow, 0.35);
+  const r = [0, 70, 82, 96][stage], o = [0, 0.28, 0.36, 0.46][stage], light = tint(glow, 0.35);
   return (
     <>
       <defs>
-        <radialGradient id={`${uid}a`}><stop offset="0" stopColor={light} stopOpacity={o} /><stop offset=".55" stopColor={glow} stopOpacity={o * 0.4} /><stop offset="1" stopColor={glow} stopOpacity="0" /></radialGradient>
-        <radialGradient id={`${uid}g`}><stop offset="0" stopColor={light} stopOpacity=".75" /><stop offset="1" stopColor={glow} stopOpacity="0" /></radialGradient>
-        {stage > 2 && <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={light} stopOpacity="0" /><stop offset="1" stopColor={light} stopOpacity=".5" /></linearGradient>}
+        <radialGradient id={`${uid}a`}><stop offset="0" stopColor={light} stopOpacity={o} /><stop offset=".55" stopColor={glow} stopOpacity={o * 0.35} /><stop offset="1" stopColor={glow} stopOpacity="0" /></radialGradient>
+        {stage > 2 && !lite && <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={light} stopOpacity="0" /><stop offset="1" stopColor={light} stopOpacity=".32" /></linearGradient>}
       </defs>
-      {stage > 2 && (
-        <g transform="translate(100 118)"><g className={lite ? undefined : 'rays-spin'}>
-          {[...Array(10)].map((_, i) => <path key={i} d="M-5 -118L5 -118L0 0Z" fill={`url(#${uid}r)`} transform={`rotate(${i * 36})`} />)}
+      {stage > 2 && !lite && (
+        <g transform="translate(100 118)"><g className="rays-spin">
+          {[...Array(8)].map((_, i) => <path key={i} d="M-4 -110L4 -110L0 0Z" fill={`url(#${uid}r)`} transform={`rotate(${i * 45})`} />)}
         </g></g>
       )}
-      <circle className={stage > 1 && !lite ? 'halo-pulse' : undefined} cx="100" cy="124" r={r} fill={`url(#${uid}a)`} />
-      <ellipse cx="100" cy={Y + 1} rx={38 + 12 * stage} ry={8 + 1.5 * stage} fill={`url(#${uid}g)`} />
+      <circle className={stage > 2 && !lite ? 'halo-pulse' : undefined} cx="100" cy="124" r={r} fill={`url(#${uid}a)`} />
     </>
   );
 }
 
 function Flourish({ stage, glow, lite }) {
+  if (stage < 2) return null;
   const light = tint(glow, 0.55), bud = tint(glow, 0.2);
   return (
     <>
-      {stage > 1 && BUDS.slice(0, stage > 2 ? 6 : 3).map(([x, y, k], i) => (
-        <g key={`b${i}`} transform={`translate(${x} ${y}) scale(${k})`}>
-          {[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-3.4" rx="2.6" ry="3.6" fill={i % 2 ? bud : light} transform={`rotate(${r})`} />)}
-          <circle r="1.8" fill="#fef3c7" />
-        </g>
+      {BUDS.slice(0, stage > 2 ? 6 : 3).map(([x, y, k], i) => <Bud key={`b${i}`} x={x} y={y} k={k * 0.9} fill={i % 2 ? bud : light} />)}
+      {SPARKS.slice(0, stage > 2 ? 6 : 3).map(([x, y, d], i) => (
+        <path key={`s${i}`} className={!lite || i < 2 ? 'twinkle' : undefined} style={{ animationDelay: `${d}s` }} d={SPARK} fill={i % 3 ? light : '#ffffff'} transform={`translate(${x} ${y}) scale(${0.8 + (i % 2) * 0.25})`} />
       ))}
-      {SPARKS.slice(0, stage * 3).map(([x, y, d], i) => (
-        <path key={`s${i}`} className={!lite || (stage > 1 && i < 3) ? 'twinkle' : undefined} style={{ animationDelay: `${d}s` }} d={SPARK} fill={i % 3 ? light : '#ffffff'} transform={`translate(${x} ${y}) scale(${0.8 + 0.15 * stage + (i % 2) * 0.2})`} />
-      ))}
-      {stage > 2 && !lite && (
-        <>
-          <g transform="translate(100 120)"><g className="orbit">{[0, 60, 120, 180, 240, 300].map((r, i) => <circle key={r} cx={Math.cos((r * Math.PI) / 180) * 84} cy={Math.sin((r * Math.PI) / 180) * 50} r={i % 2 ? 1.8 : 2.8} fill={i % 2 ? '#ffffff' : light} />)}</g></g>
-          {MOTES.map(([x, d], i) => <circle key={`m${i}`} className="mote-rise" style={{ animationDelay: `${d}s` }} cx={x} cy={200} r={i % 2 ? 2 : 2.8} fill={light} />)}
-        </>
-      )}
     </>
   );
 }
@@ -436,13 +542,16 @@ export default function Plant({ species, g = 1, dead = false, golden = false, sw
   const sp = SP[species] || SP.oak, K = KIND[sp.kind], uid = `p${useId().replace(/[^a-z0-9]/gi, '')}`;
   const pal = dead ? DEAD : golden ? { ...sp.pal, ...GOLD } : sp.pal;
   const lvl = dead ? 0 : Math.max(0, Math.min(3, stage | 0)), fade = lvl ? cl((g - 0.85) / 0.15) : 0, st = lvl * fade, glow = glowOf(sp, golden);
+  const evo = fade > 0 && EVO[sp.kind] ? EVO[sp.kind](lvl, pal, glow) : null;
   return (
     <svg viewBox="0 0 200 240" overflow="visible" data-stage={fade > 0 ? lvl : undefined} {...rest}>
       {fade > 0 && <g opacity={fade}><Aura stage={lvl} glow={glow} uid={uid} lite={lite} /></g>}
-      {lvl > 1 && !lite && <defs><filter id={`${uid}f`} x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation={2.5 + lvl} floodColor={tint(glow, 0.15)} floodOpacity=".9" /></filter></defs>}
+      {lvl > 2 && !lite && <defs><filter id={`${uid}f`} x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3" floodColor={tint(glow, 0.2)} floodOpacity=".7" /></filter></defs>}
       <g className={sway && !dead ? 'plant-sway' : undefined} style={{ transformOrigin: '100px 222px' }} transform={dead ? 'rotate(6 100 222)' : undefined}>
-        <g transform={st ? `translate(100 ${Y}) scale(${1 + 0.035 * st}) translate(-100 -${Y})` : undefined} filter={lvl > 1 && !lite ? `url(#${uid}f)` : undefined}>
+        <g transform={st ? `translate(100 ${Y}) scale(${1 + 0.03 * st}) translate(-100 -${Y})` : undefined} filter={lvl > 2 && !lite ? `url(#${uid}f)` : undefined}>
+          {evo && <g opacity={fade}>{evo.back}</g>}
           <K g={dead ? Math.max(g, 0.3) : g} pal={pal} dead={dead} uid={uid} lite={lite} dots={sp.dots} snow={sp.snow} orn={sp.orn} bloom={sp.bloom} />
+          {evo && <g opacity={fade}>{evo.front}</g>}
         </g>
       </g>
       {fade > 0 && <g opacity={fade}><Flourish stage={lvl} glow={glow} lite={lite} /></g>}
