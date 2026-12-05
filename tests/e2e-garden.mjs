@@ -55,13 +55,25 @@ try {
   await shot(page, 'garden-before-drag');
   const b = await pond.boundingBox(), from = { x: b.x + b.width * 0.12, y: b.y + b.height / 2 }; // the rim, clear of anything standing in the pond
   await page.mouse.move(from.x, from.y); await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x - i * 9, from.y + i * 6);
+  for (let i = 1; i <= 8; i++) await page.mouse.move(from.x + i * 9, from.y + i * 6);
   await page.mouse.up(); await page.waitForTimeout(300);
   const id = Object.keys((await state(page)).garden).find((k) => k.startsWith('d:pond'));
   const moved = (await state(page)).garden[id];
   assert.ok(moved.at > 0);
   const b2 = await pond.boundingBox();
-  assert.ok(b2.x < b.x - 40, 'pond moved left');
+  assert.ok(b2.x > b.x + 40, 'pond moved right');
+  // dragged far off the island, the pond stops with its whole rim on the grass
+  const pb = await pond.boundingBox();
+  const [px, py] = await page.evaluate(([bx, by, bw, bh, pid]) => { // a point on the pond that nothing else covers
+    for (let fx = 0.1; fx < 0.95; fx += 0.05) for (let fy = 0.3; fy < 0.8; fy += 0.1) { const x = bx + bw * fx, y = by + bh * fy; if (document.elementFromPoint(x, y)?.closest('[data-item]')?.dataset.item === pid) return [x, y]; }
+    return [bx + bw / 2, by + bh / 2];
+  }, [pb.x, pb.y, pb.width, pb.height, id]);
+  await page.mouse.move(px, py); await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(px - i * 30, py - i * 20);
+  await page.mouse.up(); await page.waitForTimeout(300);
+  const edge = (await state(page)).garden[id];
+  assert.ok(edge.u >= 0.14 && edge.v >= 0.14 && edge.u <= 0.86 && edge.v <= 0.86, JSON.stringify(edge));
+  await shot(page, 'pond-at-edge');
 
   // move a default plant, remove another
   const ob = await page.locator('[data-item="p:oak"] .garden-item').boundingBox(), ox = ob.x + ob.width / 2, oy = ob.y + ob.height * 0.6;

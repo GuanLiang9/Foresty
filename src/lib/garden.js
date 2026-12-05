@@ -28,7 +28,13 @@ export const MAX_ITEMS = 300; // live items
 export const MAX_GONE = 300; // remembered removals
 export const DEFAULT_PLANTS = 16;
 const E = 0.04; // keep items a little inside the edge
-export const clampUV = (x) => Math.max(E, Math.min(1 - E, Number.isFinite(+x) ? +x : 0.5));
+export const clampUV = (x, m = E) => Math.max(m, Math.min(1 - m, Number.isFinite(+x) ? +x : 0.5));
+
+// Half the width of what an item covers on the ground, in island units (the island's half-width is 190).
+// An item is kept so that this whole footprint stays on the grass: the margin is foot / 380 on both axes.
+const FOOT = { pond: 56, fairyring: 32, arch: 26, fence: 25, flowerbed: 25, path: 24, stones: 22, bench: 22, lantern: 8 };
+export const marginOf = (k, ref) => Math.max(E, k === 'd' ? (FOOT[ref] || 20) / 380 : 0.05);
+export const clampItem = (k, ref, u, v) => { const m = marginOf(k, ref); return { u: clampUV(u, m), v: clampUV(v, m) }; };
 
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
 const arr = (x) => (Array.isArray(x) ? x : []);
@@ -64,7 +70,7 @@ export function mergeGarden(a, b, SP) {
 function trim(g) {
   const live = Object.entries(g).filter(([, x]) => !x.gone).sort((p, q) => q[1].at - p[1].at).slice(0, MAX_ITEMS);
   const gone = Object.entries(g).filter(([, x]) => x.gone).sort((p, q) => q[1].at - p[1].at).slice(0, MAX_GONE);
-  return Object.fromEntries([...live, ...gone].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map(([k, x]) => [k, x.gone ? { gone: true, at: x.at } : { k: x.k, ref: x.ref, u: clampUV(x.u), v: clampUV(x.v), at: x.at }]));
+  return Object.fromEntries([...live, ...gone].sort((p, q) => (p[0] < q[0] ? -1 : 1)).map(([k, x]) => [k, x.gone ? { gone: true, at: x.at } : { k: x.k, ref: x.ref, ...clampItem(x.k, x.ref, x.u, x.v), at: x.at }]));
 }
 
 // Spots for default plants: a gentle spiral out from the middle of the island, front plants last.
@@ -83,7 +89,7 @@ export const SLOTS = (() => {
 // growth: { species: points } (evolution.js). owned: species the player owns.
 export function layout(garden, growth, owned) {
   const g = obj(garden), items = [];
-  for (const [id, x] of Object.entries(g)) if (!x.gone && (x.k !== 'p' || arr(owned).includes(x.ref))) items.push({ id, ...x });
+  for (const [id, x] of Object.entries(g)) if (!x.gone && (x.k !== 'p' || arr(owned).includes(x.ref))) items.push({ id, ...x, ...clampItem(x.k, x.ref, x.u, x.v) });
   const fresh = Object.keys(obj(growth)).filter((sp) => arr(owned).includes(sp) && !g[`p:${sp}`]).sort((p, q) => growth[q] - growth[p] || (p < q ? -1 : 1)).slice(0, DEFAULT_PLANTS);
   const free = SLOTS.filter((s) => !items.some((x) => Math.hypot(x.u - s.u, x.v - s.v) < 0.09));
   fresh.forEach((sp, i) => { const s = free[i] || SLOTS[i % SLOTS.length]; items.push({ id: `p:${sp}`, k: 'p', ref: sp, u: s.u, v: s.v, at: 0, auto: true }); });

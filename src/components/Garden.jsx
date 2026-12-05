@@ -4,7 +4,7 @@ import Plant from './Plant';
 import Decor, { DecorIcon, decorBox } from './Decor';
 import { Coin } from './ui';
 import { SP } from '../data';
-import { DECOR, DC, GEO, toXY, toUV, layout, freeSpot, countOf, hasDecor } from '../lib/garden';
+import { DECOR, DC, GEO, toXY, toUV, clampItem, layout, freeSpot, countOf, hasDecor } from '../lib/garden';
 import { placeItem, moveItem, removeItem, buyDecor, haptic } from '../store';
 
 const { VW, VH, TOP, A, B } = GEO;
@@ -54,7 +54,7 @@ export default function Garden({ s, growth, stages, metrics, night, fx, chip }) 
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     d.moved = true;
     const p = toPoint(e);
-    d.uv = toUV(p.x + d.dx, p.y + d.dy);
+    d.uv = clampItem(d.it.k, d.it.ref, ...Object.values(toUV(p.x + d.dx, p.y + d.dy)));
     setDrag({ id: d.it.id, ...d.uv });
   };
   const up = () => {

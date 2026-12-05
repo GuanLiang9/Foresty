@@ -8,7 +8,7 @@ import { evolvedBy } from './lib/evolution';
 import { weeklyOf } from './lib/weekly';
 import { inSeason } from './seasonal';
 import { SEED_MIN_MIN, SEED_COINS, seedId, validSeed } from './lib/seeds';
-import { DC, hasDecor, clampUV, newDecorId, mergeGarden } from './lib/garden';
+import { DC, hasDecor, clampItem, newDecorId, mergeGarden } from './lib/garden';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -572,10 +572,10 @@ export function placeItem(k, ref, u, v, metrics) {
   if (k === 'p' && !state.owned.includes(ref)) return null;
   if (k === 'd' && !hasDecor(ref, state.ownedDecor, metrics)) return null;
   const id = k === 'p' ? `p:${ref}` : newDecorId(ref);
-  putItem(id, { k, ref, u: clampUV(u), v: clampUV(v) });
+  putItem(id, { k, ref, ...clampItem(k, ref, u, v) });
   return id;
 }
-export const moveItem = (id, k, ref, u, v) => putItem(id, { k, ref, u: clampUV(u), v: clampUV(v) });
+export const moveItem = (id, k, ref, u, v) => putItem(id, { k, ref, ...clampItem(k, ref, u, v) });
 export const removeItem = (id) => putItem(id, { gone: true });
 
 export function buyDecor(id) {

@@ -1,7 +1,7 @@
 // Run: npm test   (rules in src/lib/garden.js, src/lib/weather.js, sync in src/lib/merge.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGarden, layout, hasDecor, toXY, toUV, clampUV, freeSpot, SLOTS, DEFAULT_PLANTS, MAX_GONE } from '../src/lib/garden.js';
+import { mergeGarden, clampItem, marginOf, layout, hasDecor, toXY, toUV, clampUV, freeSpot, SLOTS, DEFAULT_PLANTS, MAX_GONE } from '../src/lib/garden.js';
 import { weatherAt, phaseAt, seasonOf } from '../src/lib/weather.js';
 import { mergeDocs, toDoc, applyDoc } from '../src/lib/merge.js';
 import { SP } from '../src/data.js';
@@ -30,7 +30,7 @@ test('garden merge: a removal sticks and a tie goes to the removal', () => {
 test('garden merge: unknown or broken items are dropped, positions clamped onto the island', () => {
   const m = mergeGarden({ 'p:nope': P('nope', 0.5, 0.5, 1), 'd:ufo:1': D('ufo', 0.5, 0.5, 1), 'p:oak': P('oak', 3, -1, 1), bad: { k: 'p', ref: 'pine', u: 'x', v: 0, at: 1 } }, null, SP);
   assert.deepEqual(Object.keys(m), ['p:oak']);
-  assert.equal(m['p:oak'].u, clampUV(3)); assert.equal(m['p:oak'].v, clampUV(-1));
+  assert.equal(m['p:oak'].u, 1 - marginOf('p', 'oak')); assert.equal(m['p:oak'].v, marginOf('p', 'oak'));
 });
 
 test('garden merge: removals are capped, newest kept', () => {
@@ -94,4 +94,13 @@ test('weather: phase by hour, season by month, same hour gives the same weather'
   const n = { clear: 0, rain: 0, fog: 0 };
   for (let d = 0; d < 365; d++) for (let h = 0; h < 24; h += 3) n[weatherAt(new Date(2026, 0, 1 + d, h).getTime()).kind]++;
   assert.ok(n.clear > n.rain + n.fog && n.rain > 100 && n.fog > 50, JSON.stringify(n));
+});
+
+test('big decorations stay on the grass: the pond is kept back from the edge, a lantern may go close', () => {
+  const pond = clampItem('d', 'pond', 0.02, 0.98), lantern = clampItem('d', 'lantern', 0.02, 0.98);
+  assert.ok(pond.u >= marginOf('d', 'pond') - 1e-9 && pond.v <= 1 - marginOf('d', 'pond') + 1e-9);
+  assert.ok(marginOf('d', 'pond') > 0.14 && lantern.u < pond.u);
+  // a pond saved too close to the edge (earlier build) is pulled in on merge and when drawn
+  assert.equal(mergeGarden({ 'd:pond:x': D('pond', 0.05, 0.5, 1) }, {}, SP)['d:pond:x'].u, marginOf('d', 'pond'));
+  assert.equal(layout({ 'd:pond:x': D('pond', 0.05, 0.5, 1) }, {}, [])[0].u, marginOf('d', 'pond'));
 });
