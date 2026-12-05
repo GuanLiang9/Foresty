@@ -1,7 +1,7 @@
 // Run: npm test   (rules in src/lib/garden.js, src/lib/weather.js, sync in src/lib/merge.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGarden, clampItem, marginOf, layout, hasDecor, toXY, toUV, clampUV, freeSpot, SLOTS, DEFAULT_PLANTS, MAX_GONE } from '../src/lib/garden.js';
+import { mergeGarden, clampItem, marginOf, layout, hasDecor, toXY, toUV, clampUV, freeSpot, SLOTS, DEFAULT_PLANTS, MAX_GONE, pinned, settle, tidy } from '../src/lib/garden.js';
 import { weatherAt, phaseAt, seasonOf } from '../src/lib/weather.js';
 import { mergeDocs, toDoc, applyDoc } from '../src/lib/merge.js';
 import { SP } from '../src/data.js';
@@ -55,7 +55,7 @@ test('sync: garden and bought decorations follow the account, empty device keeps
 test('default layout: grown plants without a saved spot get one, removed or unowned ones do not', () => {
   const growth = { oak: 5, pine: 2, sakura: 9, maple: 1 };
   const items = layout({ 'p:pine': { gone: true, at: 3 } }, growth, ['oak', 'pine', 'sakura']);
-  assert.deepEqual(items.map((x) => x.ref), ['sakura', 'oak']); // most grown first, pine removed, maple not owned
+  assert.deepEqual(items.map((x) => x.ref), ['oak', 'sakura']); // owned order, pine removed, maple not owned
   assert.ok(items.every((x) => x.auto && x.u > 0 && x.u < 1));
   assert.notDeepEqual([items[0].u, items[0].v], [items[1].u, items[1].v]);
   // a saved spot wins over the default
@@ -103,4 +103,62 @@ test('big decorations stay on the grass: the pond is kept back from the edge, a 
   // a pond saved too close to the edge (earlier build) is pulled in on merge and when drawn
   assert.equal(mergeGarden({ 'd:pond:x': D('pond', 0.05, 0.5, 1) }, {}, SP)['d:pond:x'].u, marginOf('d', 'pond'));
   assert.equal(layout({ 'd:pond:x': D('pond', 0.05, 0.5, 1) }, {}, [])[0].u, marginOf('d', 'pond'));
+});
+
+// The bug: with default (unsaved) plants, moving or removing one item shifted the others.
+test('regression: moving or removing one item leaves every other item exactly where it was', () => {
+  const owned = ['oak', 'pine', 'sakura', 'tulip', 'roses', 'willow', 'maple'];
+  const growth = Object.fromEntries(owned.map((sp, i) => [sp, i + 1]));
+  const at = (items) => Object.fromEntries(items.map((x) => [x.id, [x.u, x.v]]));
+  let g = { 'd:bench:a': D('bench', 0.3, 0.7, 1) };
+  const before = at(layout(g, growth, owned));
+  // what the Garden screen does on any edit: pin the default plants, then change one item
+  const edit = (garden, items, id, it) => ({ ...garden, ...Object.fromEntries(Object.entries(pinned(items)).map(([k, x]) => [k, { ...x, at: 5 }])), [id]: { ...it, at: 6 } });
+  const moved = layout(edit(g, layout(g, growth, owned), 'p:oak', P('oak', 0.5, 0.5)), growth, owned);
+  for (const [id, uv] of Object.entries(before)) if (id !== 'p:oak') assert.deepEqual(at(moved)[id], uv, `${id} moved`);
+  g = edit(g, layout(g, growth, owned), 'p:pine', { gone: true });
+  const removed = at(layout(g, growth, owned));
+  assert.equal(removed['p:pine'], undefined);
+  for (const [id, uv] of Object.entries(before)) if (id !== 'p:pine') assert.deepEqual(removed[id], uv, `${id} moved`);
+  // the bench moves away: still nobody else moves
+  const benched = at(layout({ ...g, 'd:bench:a': D('bench', 0.8, 0.2, 9) }, growth, owned));
+  for (const [id, uv] of Object.entries(removed)) if (id !== 'd:bench:a') assert.deepEqual(benched[id], uv);
+});
+
+test('regression: growing more never reshuffles default plants, a new plant just joins', () => {
+  const owned = ['oak', 'pine', 'sakura'];
+  const a = layout({}, { oak: 1, pine: 5, sakura: 2 }, owned), b = layout({}, { oak: 9, pine: 5, sakura: 2 }, owned);
+  assert.deepEqual(a, b);
+  const c = layout({}, { oak: 9, pine: 5, sakura: 2, tulip: 1 }, [...owned, 'tulip']);
+  assert.deepEqual(c.slice(0, 3), a);
+  assert.equal(c[3].ref, 'tulip');
+});
+
+test('pinned: only default plants get written, at the spot they are drawn', () => {
+  const items = layout({ 'p:oak': P('oak', 0.2, 0.2, 3) }, { oak: 1, pine: 1 }, ['oak', 'pine']);
+  const pins = pinned(items), pine = items.find((x) => x.id === 'p:pine');
+  assert.deepEqual(pins, { 'p:pine': { k: 'p', ref: 'pine', u: pine.u, v: pine.v } });
+});
+
+test('settle: a drop on top of a plant steps aside to the nearest clear spot, a clear drop stays put', () => {
+  const items = [{ id: 'p:oak', k: 'p', ref: 'oak', u: 0.5, v: 0.5 }, { id: 'p:pine', k: 'p', ref: 'pine', u: 0.3, v: 0.3 }];
+  assert.deepEqual(settle(items, 'p:pine', 'p', 'pine', 0.7, 0.3), { u: 0.7, v: 0.3 });
+  const s = settle(items, 'p:pine', 'p', 'pine', 0.51, 0.5);
+  assert.ok(Math.hypot(s.u - 0.5, s.v - 0.5) >= 0.075 - 1e-9 && Math.hypot(s.u - 0.5, s.v - 0.5) < 0.12, JSON.stringify(s));
+  // a plant may stand on a pond or path, and the pond stays inside the edge
+  const pond = [{ id: 'd:pond:a', k: 'd', ref: 'pond', u: 0.5, v: 0.5 }];
+  assert.deepEqual(settle(pond, 'p:oak', 'p', 'oak', 0.5, 0.5), { u: 0.5, v: 0.5 });
+  const p = settle([], 'd:pond:b', 'd', 'pond', 0.01, 0.99);
+  assert.ok(p.u >= marginOf('d', 'pond') - 1e-9 && p.v <= 1 - marginOf('d', 'pond') + 1e-9);
+  // path tiles snap to half a ground tile so trails line up
+  const t = settle([], 'd:path:a', 'd', 'path', 0.33, 0.47);
+  assert.deepEqual(t, { u: 0.3125, v: 0.5 });
+});
+
+test('tidy: plants go back to the spiral in owned order, decorations are not touched', () => {
+  const items = [{ id: 'p:pine', k: 'p', ref: 'pine', u: 0.1, v: 0.9 }, { id: 'p:oak', k: 'p', ref: 'oak', u: 0.9, v: 0.1 }, { id: 'd:bench:a', k: 'd', ref: 'bench', u: 0.2, v: 0.2 }];
+  const out = tidy(items, ['oak', 'pine']);
+  assert.deepEqual(Object.keys(out).sort(), ['p:oak', 'p:pine']);
+  assert.deepEqual([out['p:oak'].u, out['p:oak'].v], [SLOTS[0].u, SLOTS[0].v]);
+  assert.notDeepEqual([out['p:pine'].u, out['p:pine'].v], [out['p:oak'].u, out['p:oak'].v]);
 });

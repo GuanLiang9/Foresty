@@ -1,11 +1,14 @@
-import { useMemo, useRef, useState } from 'react';
-import { Pencil, Check, Trash2, Lock, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil, Check, Trash2, Lock, Plus, Undo2, Copy, RotateCcw, X } from 'lucide-react';
 import Plant from './Plant';
 import Decor, { DecorIcon, decorBox } from './Decor';
 import { Coin } from './ui';
 import { SP } from '../data';
-import { DECOR, DC, GEO, toXY, toUV, clampItem, layout, freeSpot, countOf, hasDecor } from '../lib/garden';
-import { placeItem, moveItem, removeItem, buyDecor, haptic } from '../store';
+import { DECOR, DC, GEO, toXY, toUV, clampItem, layout, freeSpot, countOf, hasDecor, pinned, settle, tidy, newDecorId } from '../lib/garden';
+import { editGarden, buyDecor, haptic } from '../store';
+
+const TIPS = 'evergrove:gardenTips';
+const seenTips = () => { try { return !!localStorage.getItem(TIPS); } catch { return true; } };
 
 const { VW, VH, TOP, A, B } = GEO;
 const N = 8; // ground tiles per side, drawn like the period islands
@@ -30,6 +33,7 @@ function nextPath(items) {
 // The decorated grove: plants and decorations at free positions. In Edit mode they can be dragged, added and removed.
 export default function Garden({ s, growth, stages, metrics, night, fx, chip }) {
   const [edit, setEdit] = useState(false), [sel, setSel] = useState(null), [tray, setTray] = useState('decor'), [drag, setDrag] = useState(null);
+  const [undo, setUndo] = useState([]), [snack, setSnack] = useState(null), [ask, setAsk] = useState(false), [tips, setTips] = useState(false);
   const box = useRef(), drag0 = useRef(null);
   const items = useMemo(() => layout(s.garden, growth, s.owned), [s.garden, growth, s.owned]);
   const shown = items.map((it) => (drag && drag.id === it.id ? { ...it, u: drag.u, v: drag.v } : it));
@@ -38,6 +42,32 @@ export default function Garden({ s, growth, stages, metrics, night, fx, chip }) 
   const depth = new Map([...shown].sort((p, q) => (flat(q) - flat(p)) || (p.u + p.v - q.u - q.v)).map((x, i) => [x.id, i]));
   const order = [...shown].sort((p, q) => (p.id < q.id ? -1 : 1));
   const picked = items.find((x) => x.id === sel);
+  const nameOf = (it) => (it.k === 'p' ? SP[it.ref]?.name : DC[it.ref]?.name) || 'Item';
+  useEffect(() => { if (!snack) return; const t = setTimeout(() => setSnack(null), 5000); return () => clearTimeout(t); }, [snack]);
+
+  // Every edit goes through here: default plants are pinned where they stand first (so nothing else can shift),
+  // and what the touched items looked like before is kept for Undo.
+  const act = (label, changes) => {
+    const prev = {};
+    for (const id of Object.keys(changes)) { const it = items.find((x) => x.id === id); prev[id] = it ? { k: it.k, ref: it.ref, u: it.u, v: it.v } : { gone: true }; }
+    const pins = pinned(items);
+    for (const id of Object.keys(changes)) delete pins[id];
+    editGarden({ ...pins, ...changes });
+    setUndo((u) => [...u.slice(-29), { label, prev }]);
+  };
+  const back = () => {
+    const last = undo[undo.length - 1];
+    if (!last) return;
+    editGarden(last.prev);
+    setUndo((u) => u.slice(0, -1)); setSnack(null); setSel(null); haptic(8);
+  };
+  const start = () => {
+    const pins = pinned(items);
+    if (Object.keys(pins).length) editGarden(pins); // from now on every plant has a saved spot
+    setEdit(true); setSel(null); setTips(!seenTips());
+  };
+  const finish = () => { setEdit(false); setSel(null); setUndo([]); setSnack(null); setAsk(false); };
+  const hideTips = () => { setTips(false); try { localStorage.setItem(TIPS, '1'); } catch {} };
 
   const toPoint = (e) => { const r = box.current.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * VW, y: ((e.clientY - r.top) / r.height) * VH }; };
   const down = (it) => (e) => {
@@ -62,22 +92,42 @@ export default function Garden({ s, growth, stages, metrics, night, fx, chip }) 
     drag0.current = null;
     if (!d) return;
     try { d.el.releasePointerCapture(d.pid); } catch {}
-    if (d.moved && d.uv) { moveItem(d.it.id, d.it.k, d.it.ref, d.uv.u, d.uv.v); haptic(8); setSel(d.it.id); }
-    else setSel(sel === d.it.id ? null : d.it.id);
+    if (d.moved && d.uv) {
+      const { k, ref, id } = d.it, at = settle(items, id, k, ref, d.uv.u, d.uv.v);
+      act(`Move ${nameOf(d.it)}`, { [id]: { k, ref, ...at } }); haptic(8); setSel(id); hideTips();
+    } else setSel(sel === d.it.id ? null : d.it.id);
     setDrag(null);
   };
 
   const add = (k, ref) => {
-    const at = (ref === 'path' && nextPath(items)) || freeSpot(items, items.length), id = placeItem(k, ref, at.u, at.v, metrics);
-    if (id) { setSel(id); haptic(10); }
+    const id = k === 'p' ? `p:${ref}` : newDecorId(ref);
+    const near = (ref === 'path' && nextPath(items)) || freeSpot(items, items.length), at = settle(items, id, k, ref, near.u, near.v);
+    act(`Add ${k === 'p' ? SP[ref].name : DC[ref].name}`, { [id]: { k, ref, ...at } });
+    setSel(id); haptic(10);
   };
+  const remove = (it) => {
+    act(`Remove ${nameOf(it)}`, { [it.id]: { gone: true } });
+    setSel(null); setSnack(`${nameOf(it)} removed`); haptic(12);
+  };
+  const copy = (it) => {
+    const id = newDecorId(it.ref), at = settle(items, id, it.k, it.ref, it.u + 0.07, it.v + 0.07);
+    act(`Copy ${nameOf(it)}`, { [id]: { k: 'd', ref: it.ref, ...at } });
+    setSel(id); haptic(10);
+  };
+  const reset = () => { act('Reset layout', tidy(items, s.owned)); setAsk(false); setSel(null); haptic(15); };
+  const canCopy = picked && picked.k === 'd' && countOf(items, picked.ref) < DC[picked.ref].max;
   const unplaced = s.owned.filter((id) => SP[id] && !items.some((x) => x.id === `p:${id}`));
 
   return (
     <div className={edit ? 'garden-edit' : ''}>
       <div className="relative mt-1 flex items-center justify-between">
-        {chip || <span />}
-        <button onClick={() => { setEdit(!edit); setSel(null); }} className={`press flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${edit ? 'bg-emerald-300 text-emerald-950' : 'bg-white/10 text-white/80'}`}>
+        {edit ? (
+          <div className="flex items-center gap-2">
+            <button onClick={back} disabled={!undo.length} aria-label="Undo" className="press flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-3 text-xs font-medium text-white/85 disabled:opacity-35"><Undo2 size={14} />Undo</button>
+            <button onClick={() => setAsk(true)} disabled={!items.some((x) => x.k === 'p')} className="press flex h-9 items-center gap-1.5 rounded-full bg-white/10 px-3 text-xs font-medium text-white/70 disabled:opacity-35"><RotateCcw size={13} />Reset</button>
+          </div>
+        ) : chip || <span />}
+        <button onClick={edit ? finish : start} className={`press flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ${edit ? 'bg-emerald-300 text-emerald-950' : 'bg-white/10 text-white/80'}`}>
           {edit ? <><Check size={14} />Done</> : <><Pencil size={13} />Decorate</>}
         </button>
       </div>
@@ -107,28 +157,62 @@ export default function Garden({ s, growth, stages, metrics, night, fx, chip }) 
           return (
             <div key={it.id} data-item={it.id}
               className={`absolute pointer-events-none ${lifting ? '' : 'transition-[left,top] duration-150'}`}
-              style={{ left: `${(b.left / VW) * 100}%`, top: `${(b.top / VH) * 100}%`, width: `${(b.w / VW) * 100}%`, height: `${(b.h / VH) * 100}%`, zIndex: lifting ? 150 : flat(it) ? 1 : 10 + idx,
+              style={{ left: `${(b.left / VW) * 100}%`, top: `${(b.top / VH) * 100}%`, width: `${(b.w / VW) * 100}%`, height: `${(b.h / VH) * 100}%`, zIndex: lifting ? 150 : on ? 140 : flat(it) ? 1 : 10 + idx, // the selected item comes to the top so it can be dragged even under a tree
                 filter: on || lifting ? 'drop-shadow(0 0 6px rgba(167,243,208,.95))' : undefined, transform: lifting ? 'translateY(-4%) scale(1.06)' : undefined }}>
               {isP
                 ? <Plant species={it.ref} stage={stages[it.ref] || 0} lite sway={!edit} className="h-full w-full" />
                 : <Decor id={it.ref} night={night} className="h-full w-full overflow-visible" />}
               {/* touch target: the trunk and crown of a plant, the whole picture of a decoration */}
-              <span onPointerDown={down(it)} className={`garden-item absolute ${edit ? 'pointer-events-auto' : ''} ${isP ? 'inset-x-[22%] bottom-0 top-[28%]' : 'inset-0'}`} />
+              {/* a little bigger than the picture so small things are easy to grab with a thumb */}
+              <span onPointerDown={down(it)} className={`garden-item absolute touch-none ${edit ? 'pointer-events-auto' : ''} ${isP ? 'inset-x-[12%] -bottom-[4%] top-[18%]' : 'min-h-[30px] min-w-[30px] -inset-1.5'}`} />
               {on && <span className="absolute left-1/2 top-full -ml-1 mt-0.5 block h-2 w-2 rounded-full bg-emerald-300" />}
             </div>
           );
         })}
         {fx?.front}
         {edit && items.length === 0 && <p className="absolute inset-x-0 top-[44%] text-center text-xs text-white/50">Add a plant or a decoration below</p>}
+        {edit && snack && (
+          <div role="status" className="glass anim-rise absolute inset-x-6 bottom-2 z-[200] flex h-11 items-center justify-between rounded-full pl-4 pr-1.5 text-xs">
+            <span className="truncate text-white/80">{snack}</span>
+            <button onClick={back} className="press h-8 rounded-full bg-emerald-300 px-3.5 font-semibold text-emerald-950">Undo</button>
+          </div>
+        )}
+        {edit && ask && (
+          <div role="dialog" aria-label="Reset layout" className="anim-rise absolute inset-x-4 top-[28%] z-[210] rounded-3xl border border-white/10 bg-[#0c1d18]/95 p-4 text-center shadow-2xl backdrop-blur">
+            <p className="text-sm font-semibold">Reset your layout?</p>
+            <p className="mt-1 text-xs text-white/55">Plants go back to tidy spots in the middle. Decorations stay where they are. You can undo this.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button onClick={() => setAsk(false)} className="press h-10 rounded-full bg-white/10 text-sm">Cancel</button>
+              <button onClick={reset} className="press h-10 rounded-full bg-emerald-300 text-sm font-semibold text-emerald-950">Reset</button>
+            </div>
+          </div>
+        )}
       </div>
 
       {edit ? (
         <div className="anim-rise -mt-1">
-          <div className="flex h-10 items-center justify-between gap-2 rounded-2xl bg-white/5 px-3 text-xs">
+          {tips && (
+            <div className="mb-2 rounded-2xl border border-emerald-300/20 bg-emerald-300/[.07] p-3 text-xs text-white/75">
+              <div className="flex items-start justify-between gap-2">
+                <ul className="space-y-1">
+                  <li><b className="text-white">Drag</b> anything to move it. Only that one moves.</li>
+                  <li><b className="text-white">Tap</b> it to select, then remove or copy it.</li>
+                  <li>Dropped on top of something? It steps aside. <b className="text-white">Undo</b> takes back any change.</li>
+                </ul>
+                <button onClick={hideTips} aria-label="Hide tips" className="press -m-1 grid h-8 w-8 shrink-0 place-items-center rounded-full text-white/50"><X size={15} /></button>
+              </div>
+              <button onClick={hideTips} className="press mt-2 h-8 w-full rounded-full bg-white/10 font-medium">Got it</button>
+            </div>
+          )}
+          <div className="flex min-h-12 items-center justify-between gap-2 rounded-2xl bg-white/5 py-1.5 pl-3 pr-1.5 text-xs">
             {picked ? (
               <>
-                <span className="truncate text-white/70">{picked.k === 'p' ? SP[picked.ref].name : DC[picked.ref].name} · drag to move</span>
-                <button onClick={() => { removeItem(picked.id); setSel(null); haptic(12); }} className="press flex h-7 items-center gap-1 rounded-full bg-rose-500/25 px-2.5 font-medium text-rose-200"><Trash2 size={13} />Remove</button>
+                <span className="min-w-0 truncate text-white/75"><b className="font-semibold text-white">{nameOf(picked)}</b> · drag to move</span>
+                <div className="flex shrink-0 gap-1.5">
+                  {picked.k === 'd' && <button onClick={() => copy(picked)} disabled={!canCopy} className="press flex h-9 items-center gap-1 rounded-full bg-white/10 px-3 font-medium disabled:opacity-35"><Copy size={13} />Copy</button>}
+                  <button onClick={() => remove(picked)} className="press flex h-9 items-center gap-1 rounded-full bg-rose-500/25 px-3 font-medium text-rose-200"><Trash2 size={13} />Remove</button>
+                  <button onClick={() => setSel(null)} aria-label="Deselect" className="press grid h-9 w-9 place-items-center rounded-full bg-white/10 text-white/60"><X size={14} /></button>
+                </div>
               </>
             ) : <span className="text-white/45">Tap something to select it, or drag it anywhere on the island.</span>}
           </div>

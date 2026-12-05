@@ -86,11 +86,14 @@ export const SLOTS = (() => {
 })();
 
 // Everything to draw: saved items plus default spots for grown plants that were never placed or removed.
+// Default spots depend on the saved items, so the first edit pins every default plant where it stands
+// (pinned() below); after that nothing moves unless it is moved.
 // growth: { species: points } (evolution.js). owned: species the player owns.
 export function layout(garden, growth, owned) {
   const g = obj(garden), items = [];
   for (const [id, x] of Object.entries(g)) if (!x.gone && (x.k !== 'p' || arr(owned).includes(x.ref))) items.push({ id, ...x, ...clampItem(x.k, x.ref, x.u, x.v) });
-  const fresh = Object.keys(obj(growth)).filter((sp) => arr(owned).includes(sp) && !g[`p:${sp}`]).sort((p, q) => growth[q] - growth[p] || (p < q ? -1 : 1)).slice(0, DEFAULT_PLANTS);
+  // Owned order, not growth: a session must never swap two unplaced plants round. New plants just join the end.
+  const fresh = arr(owned).filter((sp, i, a) => a.indexOf(sp) === i && Object.hasOwn(obj(growth), sp) && !g[`p:${sp}`]).slice(0, DEFAULT_PLANTS);
   const free = SLOTS.filter((s) => !items.some((x) => Math.hypot(x.u - s.u, x.v - s.v) < 0.09));
   fresh.forEach((sp, i) => { const s = free[i] || SLOTS[i % SLOTS.length]; items.push({ id: `p:${sp}`, k: 'p', ref: sp, u: s.u, v: s.v, at: 0, auto: true }); });
   return items;
@@ -112,4 +115,57 @@ export const toXY = (u, v) => ({ x: GEO.CX + (u - v) * GEO.A, y: GEO.TOP + (u + 
 export function toUV(x, y) {
   const dx = (x - GEO.CX) / GEO.A, dy = (y - GEO.TOP) / GEO.B;
   return { u: clampUV((dy + dx) / 2), v: clampUV((dy - dx) / 2) };
+}
+
+// Default plants written down where they stand, so moving or removing anything never shifts them.
+export const pinned = (items) => Object.fromEntries(items.filter((x) => x.auto).map((x) => [x.id, { k: x.k, ref: x.ref, u: x.u, v: x.v }]));
+
+const flatRef = (k, ref) => k === 'd' && !!DC[ref]?.flat;
+// How close two items may stand. Upright things (plants, benches, lanterns) keep their trunks apart;
+// flat things (ponds, paths, stones) only keep apart from their own kind, and upright things may stand on them.
+function gap(a, b) {
+  const fa = flatRef(a.k, a.ref), fb = flatRef(b.k, b.ref);
+  if (fa !== fb) return 0;
+  if (!fa) return 0.075;
+  if (a.ref !== b.ref) return 0; // a path may run up to a pond
+  if (a.ref === 'path' || a.ref === 'stones') return 0.1; // trail tiles sit end to end, never on top of each other
+  return ((FOOT[a.ref] || 20) * 2) / 380 * 0.7;
+}
+const SNAP = 1 / 16; // half a ground tile
+const snap = (x) => Math.round(x / SNAP) * SNAP;
+
+// Where a dropped item comes to rest: inside the island edge, path tiles on the tile grid, and nudged to the
+// nearest clear spot if it was dropped on top of something. Only the dropped item ever moves.
+export function settle(items, id, k, ref, u, v) {
+  let p = clampItem(k, ref, u, v);
+  if (ref === 'path' || ref === 'stones') p = clampItem(k, ref, snap(p.u), snap(p.v));
+  const me = { k, ref }, others = items.filter((x) => x.id !== id && gap(me, x) > 0);
+  const clear = (q) => others.every((x) => Math.hypot(x.u - q.u, x.v - q.v) >= gap(me, x) - 1e-9);
+  if (clear(p)) return p;
+  const step = ref === 'path' || ref === 'stones' ? SNAP : 0.02;
+  for (let r = step; r <= 0.4; r += step) {
+    const n = Math.max(8, Math.round((2 * Math.PI * r) / step));
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      const t = (i / n) * 2 * Math.PI;
+      let q = clampItem(k, ref, p.u + r * Math.cos(t), p.v + r * Math.sin(t));
+      if (step === SNAP) q = clampItem(k, ref, snap(q.u), snap(q.v));
+      if (clear(q)) { const d = Math.hypot(q.u - p.u, q.v - p.v); if (!best || d < best.d) best = { ...q, d }; }
+    }
+    if (best) return { u: best.u, v: best.v };
+  }
+  return p; // the island is full: leave it where it was dropped
+}
+
+// Reset: plants back to the tidy spiral (owned order), decorations stay where they are unless a plant needs the spot.
+export function tidy(items, owned) {
+  const order = arr(owned);
+  const plants = items.filter((x) => x.k === 'p').sort((p, q) => order.indexOf(p.ref) - order.indexOf(q.ref));
+  const out = {}, placed = items.filter((x) => x.k === 'd' && !flatRef(x.k, x.ref));
+  for (const it of plants) {
+    const s = SLOTS.find((q) => placed.every((x) => Math.hypot(x.u - q.u, x.v - q.v) >= 0.075)) || freeSpot(placed, placed.length);
+    out[it.id] = { k: 'p', ref: it.ref, ...clampItem('p', it.ref, s.u, s.v) };
+    placed.push({ ...it, ...out[it.id] });
+  }
+  return out;
 }
