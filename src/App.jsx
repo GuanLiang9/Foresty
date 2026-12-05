@@ -120,7 +120,14 @@ function Settings({ open, onClose }) {
 
 export default function App() {
   const s = useStore();
-  const [tab, setTab] = useState('focus'), [settings, setSettings] = useState(false);
+  // An invite link (?pair=CODE) opens Ranks > Us with the code filled in; the code waits in sessionStorage through sign-in.
+  const [tab, setTab] = useState(() => {
+    const code = new URLSearchParams(location.search).get('pair');
+    if (!code) return 'focus';
+    try { sessionStorage.setItem('evergrove:pair', code); history.replaceState(null, '', location.pathname); } catch {}
+    return 'ranks';
+  });
+  const [settings, setSettings] = useState(false);
   const busy = !!s.active, cur = busy || s.harvest ? 'focus' : tab, idx = TABS.findIndex((t) => t[0] === cur);
 
   // Check sign-in once at launch; after that, upload new finished sessions whenever the list changes.
