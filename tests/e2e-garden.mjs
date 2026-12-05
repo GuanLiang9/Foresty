@@ -100,6 +100,15 @@ try {
   await page.getByRole('button', { name: 'week', exact: true }).click();
   await page.waitForTimeout(500);
   assert.ok(await page.getByText('Tap a plant for its story').isVisible());
+
+  // 5. The Collection book lists decorations: bought and earned ones as owned.
+  await page.getByRole('button', { name: 'Journey', exact: true }).click();
+  await page.getByText('Collection', { exact: true }).first().click();
+  await page.locator('[data-decor="pond"]').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('[data-decor][data-owned="1"]').count(), 9); // the seeded history is a 10-day streak, so the fairy ring is earned too
+  await page.waitForTimeout(400);
+  await shot(page, 'collection-decor');
+  assert.deepEqual(errors, []);
   await ctx.close();
   console.log('garden e2e: ok');
 } finally {
