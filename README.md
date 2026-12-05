@@ -145,6 +145,17 @@ The two rarest trees in the grove, marked with a shimmering **Soulmate** label a
 
 Both beat like a heart, pulse a soft halo, and have orbiting lights, twinkling sparkles and rising hearts. Each links to its other half in the Nursery. Milestones: grow either one (+300 each), grow both for **Soulmates** (+600).
 
+## Evolving plants
+
+Plants keep growing after they join the grove. Nothing about planting changes: you still pick a plant in the Nursery and grow it as before.
+
+- Each species earns growth points every time you finish a session with it: 1 point, plus 0.5 on day 3 or later of a streak. Withered plants add nothing.
+- Stages: **Grown** (the plant's usual look), **Flourishing** at 3 points, **Radiant** at 8, **Ancient** at 20. The numbers live in `src/lib/evolution.js`.
+- Later stages only add a halo, sparkles, ground blossoms, a soft glow and (Ancient) light rays and orbiting motes, all tinted from the plant's own palette, so a pink plant stays pink. Nothing is drawn smaller or plainer than before.
+- Growth is worked out from your grown sessions, so existing groves get their stage from their history and it syncs between devices with no extra data.
+- Reaching a new stage plays the blessing celebration in the plant's colour. Preview it with `?demo=evolve&plant=sakura&stage=3`.
+- Tap a plant in the grove to see its stage and how far it is from the next one.
+
 ## Events and exclusive plants
 
 Exclusive plants cannot be bought. Each event repeats every year (dates inclusive); the Nursery shows where each one comes from.

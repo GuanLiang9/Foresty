@@ -379,14 +379,73 @@ const KIND = { round: Round, pine: Pine, flower: Flower, cactus: Cactus, bamboo:
 const FALL = [[56, 0], [138, 1.4], [92, 2.6], [120, 3.7], [70, 4.6], [150, 5.6]];
 const STARS = [[48, 72, 0], [154, 62, 0.6], [100, 26, 1.2], [36, 132, 1.7], [166, 124, 0.9]];
 
-export default function Plant({ species, g = 1, dead = false, golden = false, sway = true, lite = false, ...rest }) {
+// Evolution stages (see lib/evolution.js). Stage 0 draws nothing extra, so a plant never looks plainer than it
+// used to. Later stages add a halo, sparkles, ground blossoms and (Ancient) orbiting light, all tinted from the
+// species' own palette: a pink plant stays pink at every stage.
+const hex = (c) => { const h = c.replace('#', ''); const f = h.length === 3 ? h.split('').map((x) => x + x).join('') : h; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16)); };
+export const tint = (c, w) => `#${hex(c).map((v) => Math.round(v + (255 - v) * w).toString(16).padStart(2, '0')).join('')}`;
+export const glowOf = (sp, golden) => (golden ? GOLD.b : sp.glow || sp.pal.b);
+const SPARKS = [[52, 96, 0], [150, 82, 0.7], [100, 34, 1.3], [38, 150, 0.4], [164, 142, 1.1], [70, 54, 1.8], [134, 48, 0.2], [28, 106, 1.5], [174, 104, 0.9]];
+const BUDS = [[64, 223, 1], [138, 225, 0.9], [80, 230, 0.75], [124, 230, 0.8], [48, 228, 0.65], [154, 229, 0.7]];
+const MOTES = [[70, 0], [96, 1.6], [128, 3.1], [84, 4.4], [114, 5.5]];
+
+function Aura({ stage, glow, uid, lite }) {
+  const r = [0, 82, 98, 114][stage], o = [0, 0.42, 0.58, 0.72][stage], light = tint(glow, 0.35);
+  return (
+    <>
+      <defs>
+        <radialGradient id={`${uid}a`}><stop offset="0" stopColor={light} stopOpacity={o} /><stop offset=".55" stopColor={glow} stopOpacity={o * 0.4} /><stop offset="1" stopColor={glow} stopOpacity="0" /></radialGradient>
+        <radialGradient id={`${uid}g`}><stop offset="0" stopColor={light} stopOpacity=".75" /><stop offset="1" stopColor={glow} stopOpacity="0" /></radialGradient>
+        {stage > 2 && <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={light} stopOpacity="0" /><stop offset="1" stopColor={light} stopOpacity=".5" /></linearGradient>}
+      </defs>
+      {stage > 2 && (
+        <g transform="translate(100 118)"><g className={lite ? undefined : 'rays-spin'}>
+          {[...Array(10)].map((_, i) => <path key={i} d="M-5 -118L5 -118L0 0Z" fill={`url(#${uid}r)`} transform={`rotate(${i * 36})`} />)}
+        </g></g>
+      )}
+      <circle className={stage > 1 && !lite ? 'halo-pulse' : undefined} cx="100" cy="124" r={r} fill={`url(#${uid}a)`} />
+      <ellipse cx="100" cy={Y + 1} rx={38 + 12 * stage} ry={8 + 1.5 * stage} fill={`url(#${uid}g)`} />
+    </>
+  );
+}
+
+function Flourish({ stage, glow, lite }) {
+  const light = tint(glow, 0.55), bud = tint(glow, 0.2);
+  return (
+    <>
+      {stage > 1 && BUDS.slice(0, stage > 2 ? 6 : 3).map(([x, y, k], i) => (
+        <g key={`b${i}`} transform={`translate(${x} ${y}) scale(${k})`}>
+          {[0, 72, 144, 216, 288].map((r) => <ellipse key={r} cy="-3.4" rx="2.6" ry="3.6" fill={i % 2 ? bud : light} transform={`rotate(${r})`} />)}
+          <circle r="1.8" fill="#fef3c7" />
+        </g>
+      ))}
+      {SPARKS.slice(0, stage * 3).map(([x, y, d], i) => (
+        <path key={`s${i}`} className={!lite || (stage > 1 && i < 3) ? 'twinkle' : undefined} style={{ animationDelay: `${d}s` }} d={SPARK} fill={i % 3 ? light : '#ffffff'} transform={`translate(${x} ${y}) scale(${0.8 + 0.15 * stage + (i % 2) * 0.2})`} />
+      ))}
+      {stage > 2 && !lite && (
+        <>
+          <g transform="translate(100 120)"><g className="orbit">{[0, 60, 120, 180, 240, 300].map((r, i) => <circle key={r} cx={Math.cos((r * Math.PI) / 180) * 84} cy={Math.sin((r * Math.PI) / 180) * 50} r={i % 2 ? 1.8 : 2.8} fill={i % 2 ? '#ffffff' : light} />)}</g></g>
+          {MOTES.map(([x, d], i) => <circle key={`m${i}`} className="mote-rise" style={{ animationDelay: `${d}s` }} cx={x} cy={200} r={i % 2 ? 2 : 2.8} fill={light} />)}
+        </>
+      )}
+    </>
+  );
+}
+
+export default function Plant({ species, g = 1, dead = false, golden = false, sway = true, lite = false, stage = 0, ...rest }) {
   const sp = SP[species] || SP.oak, K = KIND[sp.kind], uid = `p${useId().replace(/[^a-z0-9]/gi, '')}`;
   const pal = dead ? DEAD : golden ? { ...sp.pal, ...GOLD } : sp.pal;
+  const lvl = dead ? 0 : Math.max(0, Math.min(3, stage | 0)), fade = lvl ? cl((g - 0.85) / 0.15) : 0, st = lvl * fade, glow = glowOf(sp, golden);
   return (
-    <svg viewBox="0 0 200 240" overflow="visible" {...rest}>
+    <svg viewBox="0 0 200 240" overflow="visible" data-stage={fade > 0 ? lvl : undefined} {...rest}>
+      {fade > 0 && <g opacity={fade}><Aura stage={lvl} glow={glow} uid={uid} lite={lite} /></g>}
+      {lvl > 1 && !lite && <defs><filter id={`${uid}f`} x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation={2.5 + lvl} floodColor={tint(glow, 0.15)} floodOpacity=".9" /></filter></defs>}
       <g className={sway && !dead ? 'plant-sway' : undefined} style={{ transformOrigin: '100px 222px' }} transform={dead ? 'rotate(6 100 222)' : undefined}>
-        <K g={dead ? Math.max(g, 0.3) : g} pal={pal} dead={dead} uid={uid} lite={lite} dots={sp.dots} snow={sp.snow} orn={sp.orn} bloom={sp.bloom} />
+        <g transform={st ? `translate(100 ${Y}) scale(${1 + 0.035 * st}) translate(-100 -${Y})` : undefined} filter={lvl > 1 && !lite ? `url(#${uid}f)` : undefined}>
+          <K g={dead ? Math.max(g, 0.3) : g} pal={pal} dead={dead} uid={uid} lite={lite} dots={sp.dots} snow={sp.snow} orn={sp.orn} bloom={sp.bloom} />
+        </g>
       </g>
+      {fade > 0 && <g opacity={fade}><Flourish stage={lvl} glow={glow} lite={lite} /></g>}
       {sp.fall && !lite && !dead && g > 0.9 && FALL.map(([x, d], i) => (
         <g key={`f${i}`} transform={`translate(${x} ${sp.kind === 'heart' ? 170 : 60})`}>
           {sp.kind === 'heart'

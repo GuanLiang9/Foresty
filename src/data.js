@@ -7,7 +7,7 @@ export const SPECIES = [
   { id: 'oak', min: 25, name: 'Elder Oak', kind: 'round', price: 0, rarity: 'Common', pal: P('#6ee7b7', '#34d399', '#059669', '#7a5a45', '#a7f3d0'), blurb: 'Steady and patient. Yours from day one.' },
   { id: 'pine', min: 10, name: 'North Pine', kind: 'pine', price: 0, rarity: 'Common', pal: P('#5eead4', '#14b8a6', '#0f766e', '#6b4f3d', '#ccfbf1'), blurb: 'Grows straight up, like a good morning.' },
   { id: 'sun', min: 15, name: 'Sunbloom', kind: 'flower', price: 60, rarity: 'Common', pal: P('#fde68a', '#fbbf24', '#22c55e', '#16a34a', '#92400e'), blurb: 'Turns to face whatever you focus on.' },
-  { id: 'cactus', min: 20, name: 'Dune Cactus', kind: 'cactus', price: 120, rarity: 'Common', pal: P('#86efac', '#22c55e', '#15803d', '#15803d', '#fb7185'), blurb: 'Thrives on long, dry stretches of work.' },
+  { id: 'cactus', min: 20, name: 'Dune Cactus', kind: 'cactus', glow: '#86efac', price: 120, rarity: 'Common', pal: P('#86efac', '#22c55e', '#15803d', '#15803d', '#fb7185'), blurb: 'Thrives on long, dry stretches of work.' },
   { id: 'blossom', min: 40, name: 'Dawn Blossom', kind: 'round', dots: true, price: 200, rarity: 'Rare', pal: P('#fbcfe8', '#f9a8d4', '#ec4899', '#5b4038', '#fff1f2'), blurb: 'Blooms once the hard part is behind you.' },
   { id: 'bamboo', min: 30, name: 'Jade Bamboo', kind: 'bamboo', price: 280, rarity: 'Rare', pal: P('#bef264', '#84cc16', '#4d7c0f', '#65a30d', '#ecfccb'), blurb: 'Quiet for a while, then all at once.' },
   { id: 'palm', min: 45, name: 'Lagoon Palm', kind: 'palm', price: 380, rarity: 'Rare', pal: P('#6ee7b7', '#10b981', '#047857', '#a16207', '#78350f'), blurb: 'For work that deserves a holiday after.' },
@@ -20,7 +20,7 @@ export const SPECIES = [
   // Pink garden
   { id: 'tulip', min: 15, name: 'Blush Tulips', kind: 'tulip', price: 90, rarity: 'Common', pal: P('#f9a8d4', '#ec4899', '#22c55e', '#16a34a', '#fdf2f8'), blurb: 'Three little reasons to smile.' },
   { id: 'sakura', min: 35, name: 'Sakura Cloud', kind: 'round', dots: true, fall: '#fbcfe8', price: 320, rarity: 'Rare', pal: P('#fce7f3', '#f9a8d4', '#f472b6', '#4a3432', '#ffffff'), blurb: 'Lets go of a petal for every quiet minute.' },
-  { id: 'roses', min: 40, name: 'Rose Arbor', kind: 'round', bloom: true, price: 450, rarity: 'Rare', pal: P('#86efac', '#22c55e', '#15803d', '#5b4038', '#f472b6'), blurb: 'Every bloom is a session you did not give up on.' },
+  { id: 'roses', min: 40, name: 'Rose Arbor', kind: 'round', bloom: true, glow: '#f472b6', price: 450, rarity: 'Rare', pal: P('#86efac', '#22c55e', '#15803d', '#5b4038', '#f472b6'), blurb: 'Every bloom is a session you did not give up on.' },
   { id: 'fairy', min: 80, name: 'Fairy Cap', kind: 'shroom', price: 780, rarity: 'Epic', pal: P('#fff1f2', '#f472b6', '#be185d', '#fdf2f8', '#f9a8d4'), blurb: 'Glows pink when someone is thinking of you.' },
   { id: 'quartz', min: 150, name: 'Rose Quartz', kind: 'crystal', price: 1800, rarity: 'Legendary', pal: P('#fce7f3', '#f9a8d4', '#db2777', '#3f1d2b', '#fbcfe8'), blurb: 'Soft on the outside, unbreakable inside.' },
   // Festive
@@ -39,7 +39,7 @@ export const SPECIES = [
   { id: 'star', min: 55, name: 'Starpine', kind: 'pine', snow: true, exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#fde68a', '#1d4ed8', '#1e3a8a', '#334155', '#fef9c3'), blurb: 'Catches the first cold stars of Ember Days.' },
   { id: 'frost', min: 70, name: 'Frostcap', kind: 'shroom', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#e0f2fe', '#7dd3fc', '#0284c7', '#f1f5f9', '#bae6fd'), blurb: 'Glows under the Winter Lights.' },
   { id: 'noel', min: 60, name: 'Pink Noel', kind: 'pine', orn: true, fall: '#ffffff', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#fce7f3', '#f9a8d4', '#ec4899', '#6b4f4f', '#ffffff'), blurb: 'The prettiest tree of Christmas Eve.' },
-  { id: 'mandarin', min: 50, name: 'Lucky Mandarin', kind: 'round', dots: true, exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#86efac', '#22c55e', '#166534', '#57382b', '#fb923c'), blurb: 'Huat ah! Good fortune for the new year.' },
+  { id: 'mandarin', min: 50, name: 'Lucky Mandarin', kind: 'round', dots: true, glow: '#fb923c', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#86efac', '#22c55e', '#166534', '#57382b', '#fb923c'), blurb: 'Huat ah! Good fortune for the new year.' },
   { id: 'cupid', min: 45, name: "Cupid's Heart", kind: 'heart', fall: '#fda4af', exclusive: true, price: 0, rarity: 'Exclusive', pal: P('#fecdd3', '#fb7185', '#e11d48', '#4a2c2a', '#fff1f2'), blurb: 'Only blooms around Valentine’s Day.' },
 ];
 export const BUYABLE = SPECIES.filter((s) => !s.exclusive);

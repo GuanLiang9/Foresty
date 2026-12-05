@@ -4,6 +4,7 @@ import { dayKey, mulberry } from './lib/util';
 import * as audio from './lib/audio';
 import { skey, MAX_TOMBS } from './lib/merge';
 import { blessingsOn, totalBlessings, BLESSING_REWARD } from './lib/blessing';
+import { evolvedBy } from './lib/evolution';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -266,7 +267,9 @@ function reward(s, drafts, totalMin, at) {
   if (boostEarned) next = { ...next, boosts: next.boosts + 1, boostDay: today };
   [next, unlocked] = award(next, at);
   const streak = streakOf(next), level = levelInfo(xpOf(next));
-  return [next, { sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level, blessed: Math.max(0, blessed), blessings: totalBlessings(next.sessions) }];
+  // Grown plants of a species keep evolving as more of them are grown (lib/evolution.js).
+  const evolved = evolvedBy(s.sessions, sessions.filter((x) => x.ok));
+  return [next, { evolved, sessions, session: sessions[0], minutes: totalMin, coins, golden, boosted, firstBloom, boostEarned, unlocked, streak, streakUp: streak > before.streak, level, levelUp: level.level > before.level, blessed: Math.max(0, blessed), blessings: totalBlessings(next.sessions) }];
 }
 
 export function startSession(note = '') {

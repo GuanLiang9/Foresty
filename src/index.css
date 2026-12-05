@@ -144,3 +144,9 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 0; bo
 @media (max-height: 720px) {
   .dial-size { width: min(80vw, 340px, max(120px, calc(var(--app-h) - 435px - env(safe-area-inset-top) - var(--nav-b)))); }
 }
+
+/* plant evolution */
+@keyframes mote-rise { 0% { transform: translate(0, 0); opacity: 0; } 20% { opacity: .9; } 100% { transform: translate(8px, -150px); opacity: 0; } }
+.mote-rise { opacity: 0; animation: mote-rise 6.5s ease-out infinite; }
+@keyframes rays-spin { to { transform: rotate(360deg); } }
+.rays-spin { animation: rays-spin 60s linear infinite; }
