@@ -25,6 +25,14 @@ export const SPECIES = [
   { id: 'roses', min: 40, name: 'Rose Arbor', kind: 'round', bloom: true, glow: '#f472b6', price: 450, rarity: 'Rare', pal: P('#86efac', '#22c55e', '#15803d', '#5b4038', '#f472b6'), blurb: 'Every bloom is a session you did not give up on.' },
   { id: 'fairy', min: 80, name: 'Fairy Cap', kind: 'shroom', price: 780, rarity: 'Epic', pal: P('#fff1f2', '#f472b6', '#be185d', '#fdf2f8', '#f9a8d4'), blurb: 'Glows pink when someone is thinking of you.' },
   { id: 'quartz', min: 150, name: 'Rose Quartz', kind: 'crystal', price: 1800, rarity: 'Legendary', pal: P('#fce7f3', '#f9a8d4', '#db2777', '#3f1d2b', '#fbcfe8'), blurb: 'Soft on the outside, unbreakable inside.' },
+  // Pink garden II
+  { id: 'peony', min: 20, name: 'Peony Puff', kind: 'peony', price: 160, rarity: 'Common', pal: P('#fdf2f8', '#f9a8d4', '#ec4899', '#4d9f6a', '#fde68a'), glow: '#f9a8d4', blurb: 'Round, soft and a little bit extra.' },
+  { id: 'dangle', min: 30, name: 'Dangling Hearts', kind: 'dangle', price: 280, rarity: 'Rare', pal: P('#fff1f2', '#f472b6', '#db2777', '#5f9e6e', '#ffffff'), glow: '#f472b6', blurb: 'A string of little hearts, one for each time you stayed.' },
+  { id: 'magnolia', min: 45, name: 'Pink Magnolia', kind: 'magnolia', price: 480, rarity: 'Rare', pal: P('#fff5f8', '#f9a8d4', '#db2777', '#5b4a4f', '#fdf2f8'), blurb: 'Blooms before a single leaf. Bold like that.' },
+  { id: 'bonsai', min: 90, name: 'Blossom Bonsai', kind: 'bonsai', price: 950, rarity: 'Epic', pal: P('#fce7f3', '#f9a8d4', '#ec4899', '#4a3432', '#ffffff'), blurb: 'Years of patience, kept small enough to hold.' },
+  // Soft colours
+  { id: 'hydrangea', min: 30, name: 'Sky Hydrangea', kind: 'hydrangea', price: 300, rarity: 'Rare', pal: P('#bae6fd', '#7dd3fc', '#818cf8', '#3f9a5c', '#c4b5fd'), glow: '#7dd3fc', blurb: 'A little piece of a clear blue afternoon.' },
+  { id: 'wisteria', min: 70, name: 'Lilac Wisteria', kind: 'wisteria', price: 760, rarity: 'Epic', pal: P('#f5f3ff', '#c4b5fd', '#8b5cf6', '#6b5a4e', '#86efac'), glow: '#c4b5fd', blurb: 'Hangs on, gently, for as long as it takes.' },
   // Festive
   { id: 'cane', min: 25, name: 'Peppermint Cane', kind: 'cane', price: 240, rarity: 'Rare', pal: P('#ffffff', '#ef4444', '#15803d', '#ffffff', '#dc2626'), blurb: 'A sweet little hook to keep you here.' },
   { id: 'poinsettia', min: 45, name: 'Poinsettia', kind: 'poinsettia', price: 520, rarity: 'Rare', pal: P('#fb7185', '#dc2626', '#166534', '#991b1b', '#facc15'), blurb: 'The star of every festive windowsill.' },
@@ -119,7 +127,7 @@ export const WEEKLY_PLANT = 'moonpetal';
 
 // Paid on the first plant grown each day.
 export const FIRST_BLOOM = 15;
-export const PINK = ['tulip', 'sakura', 'roses', 'fairy', 'quartz', 'bobo', 'blossom', 'rose', 'petal', 'noel', 'cupid', 'hanami'];
+export const PINK = ['tulip', 'sakura', 'roses', 'fairy', 'quartz', 'peony', 'dangle', 'magnolia', 'bonsai', 'bobo', 'blossom', 'rose', 'petal', 'noel', 'cupid', 'hanami'];
 export const FESTIVE = ['cane', 'poinsettia', 'yule'];
 export const DUPLICATE_REWARD = 300;
 
