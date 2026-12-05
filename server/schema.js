@@ -69,6 +69,20 @@ const statements = (sql) => [
     primary key (user_id, friend_id)
   )`,
   sql`create index if not exists friendships_friend_idx on friendships (friend_id, status)`,
+  // One row per session that was rolled for a surprise seed (tier/species null = no seed). See api/seeds.js.
+  sql`create table if not exists seed_rolls (
+    user_id text not null references profiles(user_id) on delete cascade,
+    client_id text not null,
+    started_at timestamptz not null,
+    ended_at timestamptz not null,
+    seconds integer not null,
+    tier text,
+    species text,
+    created_at timestamptz not null default now(),
+    primary key (user_id, client_id)
+  )`,
+  sql`create index if not exists seed_rolls_time_idx on seed_rolls (user_id, ended_at)`,
+
   // Couples: two players who share one joint grove. A user is in at most one couple (user_id is the key).
   // paired_at is null while the invite code waits for the partner. Deleting the couple (unpairing) removes everything shared.
   sql`create table if not exists couples (

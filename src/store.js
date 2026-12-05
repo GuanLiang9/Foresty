@@ -6,6 +6,8 @@ import { skey, MAX_TOMBS } from './lib/merge';
 import { blessingsOn, totalBlessings, BLESSING_REWARD } from './lib/blessing';
 import { evolvedBy } from './lib/evolution';
 import { weeklyOf } from './lib/weekly';
+import { inSeason } from './seasonal';
+import { SEED_MIN_MIN, SEED_COINS, seedId, validSeed } from './lib/seeds';
 
 // `?demo` makes one minute pass per second so a full session can be tried in under a minute.
 export const SPEED = new URLSearchParams(location.search).has('demo') ? 60 : 1;
@@ -44,6 +46,9 @@ const defaults = () => ({
   onboarded: false,
   deleted: [], // keys of sessions the player removed, so cloud sync does not bring them back
   prefsAt: 0, // when settings / selected plant / wish last changed (last writer wins across devices)
+  seeds: [], // surprise seeds waiting to be planted (lib/seeds.js)
+  seedsUsed: [], // ids of seeds already planted, so cloud sync does not bring them back
+  seedQueue: [], // finished sessions still waiting for their seed roll (this device only)
 });
 
 function load() {
@@ -61,6 +66,8 @@ function load() {
       if (!s.tags.length) s.tags = d.tags;
       if (!Array.isArray(s.deleted)) s.deleted = [];
       if (!s.pomo || !['work', 'short', 'long'].includes(s.pomo.phase)) s.pomo = POMO_IDLE;
+      for (const k of ['seeds', 'seedsUsed', 'seedQueue']) if (!Array.isArray(s[k])) s[k] = [];
+      s.seeds = s.seeds.filter((x) => validSeed(x, SP));
       return s;
     }
   } catch {}
@@ -355,7 +362,7 @@ export function finishSession(ok, at = Date.now(), reason) {
     next = { ...next, pomo: { round, phase, until: s.settings.pomoAutoBreak ? at + breakMs(s, phase) : null, pausedAt: null } };
     r = { ...r, pomo: next.pomo };
   }
-  commit(next);
+  commit(queueSeed(next, { id: draft.id, start: draft.start, end: draft.end, secs }));
   return r;
 }
 
@@ -377,16 +384,47 @@ export function confirmHarvest(ids) {
   if (used > h.secs) return null;
   const drafts = ids.map((id, i) => ({ id: h.end + i, start: h.start, end: h.end, secs: SP[id].min * 60 + (i === 0 ? h.secs - used : 0), p: 1, species: id, tag: h.tag, note: h.note, ok: true, deep: h.deep, mode: 'stopwatch' }));
   const [next, r] = reward({ ...s, harvest: null }, drafts, h.secs / 60, h.end);
-  commit(next);
+  commit(queueSeed(next, { id: h.end, start: h.start, end: h.end, secs: h.secs })); // one roll per Free focus session
   return r;
 }
 
 export function buy(id) {
   const sp = SP[id];
-  if (!sp || sp.exclusive || state.owned.includes(id) || state.coins < sp.price) return false;
+  if (!sp || sp.exclusive || !inSeason(sp) || state.owned.includes(id) || state.coins < sp.price) return false;
   const [next, unlocked] = award({ ...state, coins: state.coins - sp.price, owned: [...state.owned, id], selected: id, wish: state.wish === id ? null : state.wish }, Date.now());
   commit(next);
   return unlocked;
+}
+
+/* ---------- surprise seeds (lib/seeds.js, rolled by lib/seedRoll.js) ---------- */
+
+// A grown session of 10+ minutes waits here for its roll. Only finished sessions get in, so a roll can never be retried
+// by cancelling, and each session is queued once.
+function queueSeed(s, x) {
+  if (x.secs < SEED_MIN_MIN * 60 || s.seedQueue.some((q) => q.id === String(x.id))) return s;
+  return { ...s, seedQueue: [...s.seedQueue, { ...x, id: String(x.id) }].slice(-50) };
+}
+
+// Settles one queued roll: removes it and, if a seed dropped, puts it in the pouch. Both in one commit.
+export function settleSeedRoll(qid, seed) {
+  const s = state;
+  if (!s.seedQueue.some((q) => q.id === qid)) return;
+  const add = seed && validSeed(seed, SP) && !s.seedsUsed.includes(seed.id) && !s.seeds.some((x) => x.id === seed.id);
+  commit({ ...s, seedQueue: s.seedQueue.filter((q) => q.id !== qid), seeds: add ? [...s.seeds, seed] : s.seeds });
+}
+
+// Plants a seed from the pouch: a new plant joins the Nursery for good; a plant you already own pays coins instead.
+export function plantSeed(id) {
+  const s = state, seed = s.seeds.find((x) => x.id === id);
+  if (!seed) return null;
+  const base = { ...s, seeds: s.seeds.filter((x) => x.id !== id), seedsUsed: [...s.seedsUsed, id] };
+  if (s.owned.includes(seed.species)) {
+    commit({ ...base, coins: s.coins + SEED_COINS[seed.tier] });
+    return { ...seed, coins: SEED_COINS[seed.tier], unlocked: [] };
+  }
+  const [next, unlocked] = award({ ...base, owned: [...s.owned, seed.species], wish: s.wish === seed.species ? null : s.wish }, Date.now());
+  commit(next);
+  return { ...seed, coins: 0, unlocked };
 }
 
 export const select = (id) => state.owned.includes(id) && commit({ ...state, selected: id, prefsAt: Date.now() });

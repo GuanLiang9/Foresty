@@ -9,6 +9,7 @@ import { useStore, getState, set, setSetting, rollover, exportData, importData, 
 import Focus from './screens/Focus';
 import { refreshAccount, useAccount } from './lib/auth';
 import { syncSessions, syncGame, pushIfChanged, useSyncStatus } from './lib/sync';
+import { rollQueuedSeeds } from './lib/seedRoll';
 
 // Code splitting: the app opens on Focus, so only that screen is in the first download. The other tabs are
 // separate files, fetched right after the app is on screen (see preloadScreens), so switching tabs stays instant
@@ -133,6 +134,12 @@ export default function App() {
   const acc = useAccount();
   useEffect(() => { refreshAccount(); }, []);
   useEffect(() => { if (acc.status === 'in' && !s.active) syncSessions(); }, [acc.status, s.sessions.length, s.active]);
+  // Surprise seeds of finished sessions: rolled as soon as we know whether you are signed in, and retried when back online.
+  useEffect(() => {
+    rollQueuedSeeds();
+    addEventListener('online', rollQueuedSeeds);
+    return () => removeEventListener('online', rollQueuedSeeds);
+  }, [acc.status, s.seedQueue.length]);
 
   // Cloud sync of the whole grove: pull + merge on sign-in and whenever the app comes back to the front,
   // upload a few seconds after each change, and look for changes from other devices once a minute.

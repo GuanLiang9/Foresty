@@ -10,6 +10,8 @@ import { SP, SOUNDS, PHRASES, FIRST_BLOOM } from '../data';
 import { BOBO, JOBO, BLESSING_REWARD } from '../lib/blessing';
 import { STAGES, stagesBySpecies } from '../lib/evolution';
 import { glowOf, tint } from '../components/Plant';
+import { SeedIcon } from '../components/SeedPouch';
+import { TIER, seedId } from '../lib/seeds';
 import { useStore, getState, setSetting, startSession, cancelSession, finishSession, stopFree, confirmHarvest, heartbeat, markAway, clearCheckin, select, addTag, removeTag, isCustomTag, buySound, togglePause, settlePause, isPaused, pausedTotal, pauseLeft, elapsedOf, streakOf, todayMinutes, haptic, sfx, SPEED, GRACE, MAX_SW, MIN_SW, isTimed, pomoSpecies, startBreak, toggleBreakPause, endBreak, resetPomo, breakLeft, breakMs } from '../store';
 
 const SAVER_MS = 15000;
@@ -109,6 +111,7 @@ function Done({ r, breakMin, onBreak, onClose }) {
   const x = r.session, n = r.sessions.length, sp = SP[x.species], g = useGrowIn(x.id, 1500);
   const total = r.coins + r.unlocked.reduce((s, a) => s + a.reward, 0), coins = useCount(total, 1400);
   const { wish: w, coins: coinsNow } = getState(), wish = w && SP[w];
+  const pouch = useStore().seeds, seed = r.seed || pouch.find((y) => y.id === seedId(x.id)); // the roll can land a moment later
   const stages = useMemo(() => stagesBySpecies(getState().sessions), [x.id]), ev = !r.blessed && (r.evolved?.find((e) => e.species === x.species) || r.evolved?.[0]);
   const share = () => navigator.share?.({ text: `I just grew ${n > 1 ? `${n} plants` : an(sp.name).toLowerCase()} with ${dur(r.minutes)} of focus in Evergrove.` }).catch(() => {});
   return (
@@ -133,6 +136,7 @@ function Done({ r, breakMin, onBreak, onClose }) {
           {p && <Line delay={0.27} icon={<Timer size={20} className="text-cyan-300" />}>Round <b>{p.round}</b> done · {longB ? 'long break earned' : 'short break next'}</Line>}
           {r.blessed > 0 && <Line delay={0.26} icon={<HeartHandshake size={20} className="text-pink-300" />}><span className="soulmate-text font-semibold">Blessing {r.blessed > 1 ? `×${r.blessed}` : `#${r.blessings}`}</span> · <b>+{r.blessed * BLESSING_REWARD}</b> · {r.blessings} in all</Line>}
           {(r.evolved || []).map((e, i) => <Line key={e.species} delay={0.27 + i * 0.02} icon={<Sprout size={20} style={{ color: tint(glowOf(SP[e.species]), 0.3) }} />}><b>{SP[e.species].name}</b> evolved to <b>{STAGES[e.stage].name}</b></Line>)}
+          {seed && <Line delay={0.2} icon={<SeedIcon tier={seed.tier} size={24} />}><span className="font-semibold" style={{ color: TIER[seed.tier].color }}>Surprise seed!</span> A {TIER[seed.tier].name.toLowerCase()} seed is in your pouch</Line>}
           {r.firstBloom && <Line delay={0.28} icon={<Sun size={20} className="text-amber-200" />}>First bloom of the day · <b>+{FIRST_BLOOM}</b> bonus</Line>}
           {wish && !r.preview && <Line delay={0.6} icon={<Target size={20} className="text-rose-300" />}>{coinsNow >= wish.price ? <><b>{wish.name}</b> is ready to unlock</> : <><b className="tnum">{wish.price - coinsNow}</b> coins to {wish.name}</>}</Line>}
           {r.boostEarned && <Line delay={0.3} icon={<Zap size={20} className="text-amber-300" fill="currentColor" />}>Daily goal reached · <b>2× boost</b> for your next session</Line>}
@@ -328,6 +332,15 @@ export default function Focus({ onSettings, go }) {
     const t = Date.now(), species = SP[q.get('plant')] ? q.get('plant') : 'sakura', stage = Math.max(1, Math.min(3, +q.get('stage') || 2));
     const x = { id: t, start: t - 15e5, end: t, secs: 1500, p: 1, species, tag: 'work', note: '', ok: true, golden: false, coins: 13, deep: true, mode: 'timer' };
     const id = setTimeout(() => show({ session: x, sessions: [x], minutes: 25, coins: 13, unlocked: [], evolved: [{ species, stage }], preview: true }), 400);
+    return () => clearTimeout(id);
+  }, []);
+  // `?demo=seed&tier=rare` previews a surprise seed drop. Nothing is saved.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get('demo') !== 'seed') return;
+    const t = Date.now(), tier = TIER[q.get('tier')] ? q.get('tier') : 'rare';
+    const x = { id: t, start: t - 15e5, end: t, secs: 1500, p: 1, species: getState().selected, tag: 'work', note: '', ok: true, golden: false, coins: 13, deep: true, mode: 'pomo' };
+    const id = setTimeout(() => show({ session: x, sessions: [x], minutes: 25, coins: 13, unlocked: [], seed: { id: 'demo', tier }, preview: true }), 400);
     return () => clearTimeout(id);
   }, []);
   const end = (ok, at, reason) => { const r = finishSession(ok, at, reason); if (r) show({ ...r, reason }); };
