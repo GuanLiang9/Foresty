@@ -156,6 +156,14 @@ Plants keep growing after they join the grove. Nothing about planting changes: y
 - Reaching a new stage plays the blessing celebration in the plant's colour. Preview it with `?demo=evolve&plant=sakura&stage=3`.
 - Tap a plant in the grove to see its stage and how far it is from the next one.
 
+## Weekly challenges and the collection book
+
+- Every Monday at midnight three challenges are drawn from a pool of eight (for example "Finish 4 sessions before noon" or "Finish 8 Pomodoro rounds"). Each pays coins and earns its badge; badges stack (Early Bird ×3).
+- Finish all three in one week for a **perfect week**: the first one unlocks the exclusive **Moonpetal**, later ones pay 300 coins.
+- Claims live in the synced `claims` map (`w-<monday>-<id>`), so they merge across devices by union like the monthly challenge.
+- The **Collection** card in Journey opens a book of every plant: owned ones at their evolution stage, the rest as locked silhouettes with their price or where to earn them, plus your weekly badges.
+- Pool, rewards and the weekly plant are in `src/data.js` (`WEEKLY`, `WEEKLY_PLANT`); the rules are in `src/lib/weekly.js`.
+
 ## Events and exclusive plants
 
 Exclusive plants cannot be bought. Each event repeats every year (dates inclusive); the Nursery shows where each one comes from.
